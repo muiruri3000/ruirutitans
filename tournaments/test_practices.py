@@ -13,6 +13,7 @@ from tournaments.practices import (
     calculate_player_age,
     categorize_age_group,
     compute_passing_rate,
+    compute_sprint_speed,
 )
 
 
@@ -53,11 +54,14 @@ class PracticesTests(TestCase):
     def test_passing_rate_and_subsequent_progression(self):
         self.assertEqual(compute_passing_rate(40, 32), 80.0)
         self.assertEqual(compute_passing_rate(0, 0), 0.0)
+        self.assertEqual(compute_sprint_speed(30, 4.0), 27.0)
+        self.assertEqual(compute_sprint_speed(0, 4.0), 0.0)
 
         m1 = PracticeMeasurement.objects.create(
             player=self.p_u21,
             session_date=date(2026, 12, 1),
-            top_speed=26.0,
+            sprint_distance_m=30.0,
+            sprint_time_s=4.5,
             endurance=6.0,
             passes_attempted=20,
             passes_completed=12,
@@ -66,12 +70,14 @@ class PracticesTests(TestCase):
             coachability=8.0,
             recorded_by="coach_admin",
         )
+        self.assertEqual(m1.top_speed, 24.0)
         self.assertEqual(m1.passing_rate, 60.0)
 
         m2 = PracticeMeasurement.objects.create(
             player=self.p_u21,
             session_date=date(2026, 12, 2),
-            top_speed=28.0,
+            sprint_distance_m=30.0,
+            sprint_time_s=4.0,
             endurance=7.5,
             passes_attempted=25,
             passes_completed=20,
@@ -80,6 +86,7 @@ class PracticesTests(TestCase):
             coachability=8.5,
             recorded_by="coach_admin",
         )
+        self.assertEqual(m2.top_speed, 27.0)
         self.assertEqual(m2.passing_rate, 80.0)
         self.assertGreater(m2.overall_score, m1.overall_score)
 
@@ -106,7 +113,8 @@ class PracticesTests(TestCase):
                 "player_pk": self.p_wazae.id,
                 "session_date": "2026-12-01",
                 "session_title": "Conditioning",
-                "top_speed": 27.5,
+                "sprint_distance_m": 40.0,
+                "sprint_time_s": 5.0,
                 "endurance": 8.0,
                 "passes_attempted": 30,
                 "passes_completed": 27,

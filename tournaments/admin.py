@@ -157,9 +157,9 @@ class SeasonPredictionAdmin(admin.ModelAdmin):
 
 @admin.register(PracticeMeasurement)
 class PracticeMeasurementAdmin(admin.ModelAdmin):
-    list_display = ("player", "session_date", "overall_score", "top_speed", "endurance", "passing_rate", "positioning", "defensive_ability", "coachability", "recorded_by")
+    list_display = ("player", "session_date", "overall_score", "sprint_distance_m", "sprint_time_s", "top_speed", "endurance", "passing_rate", "positioning", "defensive_ability", "coachability", "recorded_by")
     list_filter = ("session_date", "attendance_status")
     search_fields = ("player__name", "player__player_id", "session_title", "notes", "recorded_by")
-    readonly_fields = ("passing_rate", "overall_score", "created_at", "updated_at")
+    readonly_fields = ("top_speed", "passing_rate", "overall_score", "created_at", "updated_at")
 
 

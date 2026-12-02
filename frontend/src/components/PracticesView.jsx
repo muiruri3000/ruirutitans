@@ -26,8 +26,11 @@ function getTodayIso() {
   return `${y}-${m}-${day}`;
 }
 
-function previewScore({ topSpeed, endurance, passesAttempted, passesCompleted, positioning, defensiveAbility, coachability }) {
-  const speedNorm = Math.min(Math.max(Number(topSpeed) || 0, 0) / 35.0, 1.0) * 100;
+function previewScore({ sprintDistanceM, sprintTimeS, endurance, passesAttempted, passesCompleted, positioning, defensiveAbility, coachability }) {
+  const dist = Math.max(0, Number(sprintDistanceM) || 0);
+  const timeS = Math.max(0, Number(sprintTimeS) || 0);
+  const computedSpeed = dist > 0 && timeS > 0 ? Math.round(((dist / timeS) * 3.6) * 100) / 100 : 0;
+  const speedNorm = Math.min(Math.max(computedSpeed, 0) / 35.0, 1.0) * 100;
   const att = Math.max(0, parseInt(passesAttempted, 10) || 0);
   const comp = Math.min(att, Math.max(0, parseInt(passesCompleted, 10) || 0));
   const passPct = att > 0 ? (comp / att) * 100 : 0;
@@ -40,6 +43,7 @@ function previewScore({ topSpeed, endurance, passesAttempted, passesCompleted, p
     Math.min(10, Math.max(0, Number(coachability) || 0)) * 10,
   ];
   return {
+    topSpeed: computedSpeed,
     passingRate: Math.round(passPct * 10) / 10,
     overall: Math.round((parts.reduce((a, b) => a + b, 0) / parts.length) * 10) / 10,
   };
@@ -69,7 +73,8 @@ export default function PracticesView({
   const [sessionDate, setSessionDate] = useState(getTodayIso());
   const [sessionTitle, setSessionTitle] = useState('');
   const [attendanceStatus, setAttendanceStatus] = useState('present');
-  const [topSpeed, setTopSpeed] = useState('26.5');
+  const [sprintDistanceM, setSprintDistanceM] = useState('30');
+  const [sprintTimeS, setSprintTimeS] = useState('4.2');
   const [endurance, setEndurance] = useState('7');
   const [passesAttempted, setPassesAttempted] = useState('30');
   const [passesCompleted, setPassesCompleted] = useState('24');
@@ -118,7 +123,8 @@ export default function PracticesView({
       setSelectedPlayerPk(String(player.player_pk));
       setDobInput(player.date_of_birth || '');
       if (player.latest) {
-        setTopSpeed(String(player.latest.top_speed));
+        setSprintDistanceM(String(player.latest.sprint_distance_m > 0 ? player.latest.sprint_distance_m : 30));
+        setSprintTimeS(String(player.latest.sprint_time_s > 0 ? player.latest.sprint_time_s : 4.2));
         setEndurance(String(player.latest.endurance));
         setPassesAttempted(String(player.latest.passes_attempted || 30));
         setPassesCompleted(String(player.latest.passes_completed || 24));
@@ -137,7 +143,8 @@ export default function PracticesView({
   const livePreview = useMemo(
     () =>
       previewScore({
-        topSpeed,
+        sprintDistanceM,
+        sprintTimeS,
         endurance,
         passesAttempted,
         passesCompleted,
@@ -145,7 +152,7 @@ export default function PracticesView({
         defensiveAbility,
         coachability,
       }),
-    [topSpeed, endurance, passesAttempted, passesCompleted, positioning, defensiveAbility, coachability]
+    [sprintDistanceM, sprintTimeS, endurance, passesAttempted, passesCompleted, positioning, defensiveAbility, coachability]
   );
 
   const handleSave = async (e) => {
@@ -164,7 +171,8 @@ export default function PracticesView({
         session_date: sessionDate,
         session_title: sessionTitle.trim(),
         attendance_status: attendanceStatus,
-        top_speed: Number(topSpeed),
+        sprint_distance_m: Number(sprintDistanceM),
+        sprint_time_s: Number(sprintTimeS),
         endurance: Number(endurance),
         passes_attempted: parseInt(passesAttempted, 10) || 0,
         passes_completed: parseInt(passesCompleted, 10) || 0,
@@ -397,7 +405,7 @@ export default function PracticesView({
                 fontWeight: 800,
               }}
             >
-              Live Score Preview: {livePreview.overall}/100 · Passing: {livePreview.passingRate}%
+              Live Score Preview: {livePreview.overall}/100 · Speed: {livePreview.topSpeed} km/h · Passing: {livePreview.passingRate}%
             </div>
           </div>
 
@@ -462,8 +470,14 @@ export default function PracticesView({
           {/* 6 Core Measurements */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
             <div>
-              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Top Speed (km/h) *</label>
-              <input type="number" step="0.1" min="0" max="50" required className="form-input" value={topSpeed} onChange={(e) => setTopSpeed(e.target.value)} />
+              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Sprint Distance (m) *</label>
+              <input type="number" step="0.5" min="1" max="2000" required className="form-input" value={sprintDistanceM} onChange={(e) => setSprintDistanceM(e.target.value)} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>
+                Sprint Time (s) → {livePreview.topSpeed} km/h *
+              </label>
+              <input type="number" step="0.01" min="0.1" max="600" required className="form-input" value={sprintTimeS} onChange={(e) => setSprintTimeS(e.target.value)} />
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Endurance (1–10) *</label>
@@ -763,7 +777,9 @@ export default function PracticesView({
                             <tr key={h.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
                               <td style={{ padding: '6px 8px', color: '#FFFFFF', whiteSpace: 'nowrap' }}>{h.session_date}</td>
                               <td style={{ padding: '6px 8px', color: '#C7C7CC' }}>{h.session_title || h.notes || 'Daily Session'}</td>
-                              <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.top_speed}</td>
+                              <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>
+                                {h.top_speed} km/h {h.sprint_distance_m > 0 && h.sprint_time_s > 0 ? `(${h.sprint_distance_m}m/${h.sprint_time_s}s)` : ''}
+                              </td>
                               <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.endurance}</td>
                               <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>
                                 {h.passing_rate}% {h.passes_attempted > 0 ? `(${h.passes_completed}/${h.passes_attempted})` : ''}

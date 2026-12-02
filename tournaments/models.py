@@ -1776,7 +1776,9 @@ class PracticeMeasurement(models.Model):
     )
     session_date = models.DateField(db_index=True)
     session_title = models.CharField(max_length=128, blank=True, default="")
-    top_speed = models.FloatField(default=0.0, help_text="Top sprint speed in km/h")
+    sprint_distance_m = models.FloatField(default=0.0, help_text="Sprint distance in meters")
+    sprint_time_s = models.FloatField(default=0.0, help_text="Sprint time spent in seconds")
+    top_speed = models.FloatField(default=0.0, help_text="Auto-calculated top sprint speed in km/h")
     endurance = models.FloatField(default=5.0, help_text="Endurance rating on a 1-10 scale")
     passes_attempted = models.PositiveIntegerField(default=0)
     passes_completed = models.PositiveIntegerField(default=0)
@@ -1804,7 +1806,12 @@ class PracticeMeasurement(models.Model):
         ]
 
     def save(self, *args, **kwargs):
-        from .practices import compute_overall_score, compute_passing_rate
+        from .practices import compute_overall_score, compute_passing_rate, compute_sprint_speed
+
+        if float(self.sprint_distance_m or 0.0) > 0.0 and float(self.sprint_time_s or 0.0) > 0.0:
+            self.top_speed = compute_sprint_speed(self.sprint_distance_m, self.sprint_time_s)
+        else:
+            self.top_speed = round(max(0.0, float(self.top_speed or 0.0)), 2)
 
         if self.passes_attempted > 0:
             if self.passes_completed > self.passes_attempted:
@@ -1834,6 +1841,8 @@ class PracticeMeasurement(models.Model):
             "player_name": self.player.name,
             "session_date": self.session_date.isoformat() if self.session_date else None,
             "session_title": self.session_title or "",
+            "sprint_distance_m": round(float(self.sprint_distance_m or 0.0), 2),
+            "sprint_time_s": round(float(self.sprint_time_s or 0.0), 2),
             "top_speed": round(float(self.top_speed), 2),
             "endurance": round(float(self.endurance), 1),
             "passes_attempted": int(self.passes_attempted),

@@ -4129,6 +4129,10 @@ class PracticeDashboardAPIView(views.APIView):
             return val
 
         try:
+            sprint_distance_m = _parse_float("sprint_distance_m", 0.0, 2000.0, 0.0)
+            sprint_time_s = _parse_float("sprint_time_s", 0.0, 600.0, 0.0)
+            if (sprint_distance_m > 0 and sprint_time_s <= 0) or (sprint_time_s > 0 and sprint_distance_m <= 0):
+                raise ValueError("Provide both sprint_distance_m and sprint_time_s (> 0) to calculate speed.")
             top_speed = _parse_float("top_speed", 0.0, 50.0, 0.0)
             endurance = _parse_float("endurance", 1.0, 10.0, 5.0)
             positioning = _parse_float("positioning", 1.0, 10.0, 5.0)
@@ -4151,6 +4155,8 @@ class PracticeDashboardAPIView(views.APIView):
             player=player,
             session_date=session_date,
             session_title=str(data.get("session_title") or "").strip()[:128],
+            sprint_distance_m=sprint_distance_m,
+            sprint_time_s=sprint_time_s,
             top_speed=top_speed,
             endurance=endurance,
             passes_attempted=passes_attempted,

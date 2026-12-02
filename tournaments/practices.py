@@ -51,6 +51,15 @@ METRIC_META = {
 }
 
 
+def compute_sprint_speed(sprint_distance_m: float, sprint_time_s: float) -> float:
+    """Calculate sprint speed in km/h from distance (meters) and time (seconds)."""
+    dist = float(sprint_distance_m or 0.0)
+    time_s = float(sprint_time_s or 0.0)
+    if dist <= 0.0 or time_s <= 0.0:
+        return 0.0
+    return round((dist / time_s) * 3.6, 2)
+
+
 def compute_passing_rate(passes_attempted: int, passes_completed: int) -> float:
     """Calculate passing accuracy percentage (completed / attempted * 100)."""
     attempted = max(0, int(passes_attempted or 0))
