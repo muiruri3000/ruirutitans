@@ -204,3 +204,30 @@ class SeasonPredictionTests(TestCase):
         self.assertEqual(proj_out.teams[0].team_name, "Mancheli")
         self.assertEqual(proj_out.teams[0].current_rank, 1)
         self.assertEqual(proj_out.teams[0].champion_probability, 100.0)
+
+    def test_league_auto_completes_when_all_fixtures_played(self):
+        from tournaments.services import sync_league_completion_status
+
+        cat2 = Category.objects.create(key="auto-end-league", label="Auto End League", mode="league", format="league")
+        ta = Team.objects.create(category=cat2, team_id="ta", name="Alpha FC")
+        tb = Team.objects.create(category=cat2, team_id="tb", name="Beta FC")
+        pa = Player.objects.create(category=cat2, team=ta, player_id="PA1", name="Alpha Striker")
+
+        f_done = Fixture.objects.create(category=cat2, fixture_id="AE1", home_team=ta, away_team=tb, played=True)
+        MatchEvent.objects.create(fixture=f_done, team=ta, player=pa, event_type="goal", order=0)
+        f_rem = Fixture.objects.create(category=cat2, fixture_id="AE2", home_team=tb, away_team=ta, played=False)
+
+        # Still has 1 unplayed fixture -> remains active
+        self.assertFalse(sync_league_completion_status(cat2))
+        cat2.refresh_from_db()
+        self.assertFalse(cat2.is_ended)
+
+        # Submit final fixture result -> auto-marks completed with champion & runner-up
+        f_rem.played = True
+        f_rem.save(update_fields=["played"])
+        self.assertTrue(sync_league_completion_status(cat2))
+        cat2.refresh_from_db()
+        self.assertTrue(cat2.is_ended)
+        self.assertIsNotNone(cat2.ended_at)
+        self.assertEqual(cat2.champion_team, "Alpha FC")
+        self.assertEqual(cat2.runner_up_team, "Beta FC")

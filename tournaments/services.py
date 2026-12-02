@@ -1462,6 +1462,53 @@ def import_state_to_db(state_dict, soft_delete_missing=True):
         if category.teams.exists():
             ensure_player_default_positions(category)
             get_or_create_active_voting_round(category)
+        sync_league_completion_status(category)
+
+
+def sync_league_completion_status(category):
+    """
+    Automatically marks a league category as completed (is_ended=True) once all
+    of its fixtures have results submitted (played or walkover), and populates
+    champion_team and runner_up_team from the final standings if not already set.
+    """
+    if not category or category.mode != "league" or category.is_deleted:
+        return False
+
+    fixtures_qs = category.fixtures.all()
+    if fixtures_qs.count() == 0:
+        return False
+
+    if fixtures_qs.filter(played=False, walkover_winner__isnull=True, events__isnull=True).exists():
+        return False
+
+    if category.is_ended and category.champion_team:
+        return False
+
+    from .predictions import get_category_actual_summary
+
+    summary = get_category_actual_summary(category)
+    standings = summary.get("standings", [])
+    champ = category.champion_team or (standings[0]["team_name"] if len(standings) >= 1 else "")
+    runner_up = category.runner_up_team or (standings[1]["team_name"] if len(standings) >= 2 else "")
+
+    update_fields = []
+    if not category.is_ended:
+        category.is_ended = True
+        update_fields.append("is_ended")
+    if not category.ended_at:
+        category.ended_at = timezone.now()
+        update_fields.append("ended_at")
+    if champ and category.champion_team != champ:
+        category.champion_team = champ
+        update_fields.append("champion_team")
+    if runner_up and category.runner_up_team != runner_up:
+        category.runner_up_team = runner_up
+        update_fields.append("runner_up_team")
+
+    if update_fields:
+        category.save(update_fields=update_fields)
+        return True
+    return False
 
 def reorganize_category_unplayed_fixtures(category, newly_added_team_id=None):
     """
@@ -1831,6 +1878,8 @@ def export_state_from_db():
     for cat in Category.objects.filter(is_deleted=False).order_by("key"):
         if _is_test_cat(cat):
             continue
+        if cat.mode == "league" and not cat.is_ended:
+            sync_league_completion_status(cat)
         categories[cat.key] = cat.to_state_dict()
 
     deleted_categories = {}

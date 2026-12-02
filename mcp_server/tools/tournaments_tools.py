@@ -100,6 +100,11 @@ logger = logging.getLogger("mcp_server.tools")
 
 def list_categories_handler(actor: VerifiedActor, params: ListCategoriesInput) -> ListCategoriesOutput:
     """List all available football tournament categories."""
+    from tournaments.services import sync_league_completion_status
+
+    for active_league in Category.objects.filter(is_deleted=False, is_ended=False, mode="league"):
+        sync_league_completion_status(active_league)
+
     qs = Category.objects.filter(is_deleted=False)
     if not params.include_ended:
         qs = qs.filter(is_ended=False)
