@@ -468,7 +468,7 @@ def register_readonly_tools(server: MCPServer) -> None:
         title="Get Practice Performance & Player Progression",
         description=(
             "Retrieve player practice measurements (top speed, endurance, passing rate, positioning, "
-            "defensive ability, coachability), age-group categorization (U13, U15, U21, Wazae), "
+            "defensive ability, tracking, coachability), age-group categorization (U13, U15, U21, Wazae), "
             "session-over-session improvements, and coaching areas of improvement."
         ),
         annotations=READONLY_TOOL_ANNOTATIONS,

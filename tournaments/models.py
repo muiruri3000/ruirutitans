@@ -1760,7 +1760,7 @@ class SeasonPrediction(models.Model):
 class PracticeMeasurement(models.Model):
     """
     Daily admin-recorded training & practice performance measurements per player.
-    Tracks speed, endurance, passing accuracy, positioning, defensive ability, and coachability.
+    Tracks speed, endurance, passing accuracy, positioning, defensive ability, tracking, and coachability.
     """
 
     ATTENDANCE_CHOICES = [
@@ -1785,6 +1785,7 @@ class PracticeMeasurement(models.Model):
     passing_rate = models.FloatField(default=0.0, help_text="Passing accuracy percentage (0-100)")
     positioning = models.FloatField(default=5.0, help_text="Positioning rating on a 1-10 scale")
     defensive_ability = models.FloatField(default=5.0, help_text="Defensive ability rating on a 1-10 scale")
+    tracking = models.FloatField(default=5.0, help_text="Tracking rating on a 1-10 scale")
     coachability = models.FloatField(default=5.0, help_text="Coachability rating on a 1-10 scale")
     overall_score = models.FloatField(default=0.0, help_text="Auto-calculated composite score (0-100)")
     attendance_status = models.CharField(
@@ -1826,6 +1827,7 @@ class PracticeMeasurement(models.Model):
             passing_rate=self.passing_rate,
             positioning=self.positioning,
             defensive_ability=self.defensive_ability,
+            tracking=self.tracking,
             coachability=self.coachability,
         )
         super().save(*args, **kwargs)
@@ -1850,6 +1852,7 @@ class PracticeMeasurement(models.Model):
             "passing_rate": round(float(self.passing_rate), 1),
             "positioning": round(float(self.positioning), 1),
             "defensive_ability": round(float(self.defensive_ability), 1),
+            "tracking": round(float(self.tracking), 1),
             "coachability": round(float(self.coachability), 1),
             "overall_score": round(float(self.overall_score), 1),
             "attendance_status": self.attendance_status,

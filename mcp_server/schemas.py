@@ -576,6 +576,7 @@ class PlayerPracticeSummaryItem(BaseModel):
     latest_passing_rate: float | None = None
     latest_positioning: float | None = None
     latest_defensive_ability: float | None = None
+    latest_tracking: float | None = None
     latest_coachability: float | None = None
     improvements: list[str] = Field(default_factory=list)
     declines: list[str] = Field(default_factory=list)

@@ -67,11 +67,13 @@ class PracticesTests(TestCase):
             passes_completed=12,
             positioning=6.0,
             defensive_ability=4.5,
+            tracking=5.0,
             coachability=8.0,
             recorded_by="coach_admin",
         )
         self.assertEqual(m1.top_speed, 24.0)
         self.assertEqual(m1.passing_rate, 60.0)
+        self.assertEqual(m1.tracking, 5.0)
 
         m2 = PracticeMeasurement.objects.create(
             player=self.p_u21,
@@ -83,11 +85,13 @@ class PracticesTests(TestCase):
             passes_completed=20,
             positioning=7.0,
             defensive_ability=5.0,
+            tracking=7.5,
             coachability=8.5,
             recorded_by="coach_admin",
         )
         self.assertEqual(m2.top_speed, 27.0)
         self.assertEqual(m2.passing_rate, 80.0)
+        self.assertEqual(m2.tracking, 7.5)
         self.assertGreater(m2.overall_score, m1.overall_score)
 
         analytics = build_player_practice_analytics(self.p_u21, [m1, m2], reference_date=date(2026, 12, 2))
@@ -95,6 +99,7 @@ class PracticesTests(TestCase):
         self.assertEqual(analytics["trend"], "improving")
         self.assertGreater(analytics["overall_delta"], 0)
         self.assertTrue(any(i["metric"] == "passing_rate" for i in analytics["improvements"]))
+        self.assertTrue(any(i["metric"] == "tracking" for i in analytics["improvements"]))
         self.assertTrue(any(a["metric"] == "defensive_ability" for a in analytics["areas_of_improvement"]))
 
     def test_admin_only_api_and_mcp_tool(self):
@@ -120,6 +125,7 @@ class PracticesTests(TestCase):
                 "passes_completed": 27,
                 "positioning": 8.5,
                 "defensive_ability": 8.0,
+                "tracking": 8.5,
                 "coachability": 9.0,
                 "notes": "Strong leadership in drills.",
             },
@@ -128,6 +134,7 @@ class PracticesTests(TestCase):
         self.assertEqual(res_post.status_code, 201)
         m_id = res_post.data["measurement"]["id"]
         self.assertEqual(res_post.data["measurement"]["passing_rate"], 90.0)
+        self.assertEqual(res_post.data["measurement"]["tracking"], 8.5)
         self.assertEqual(res_post.data["player_analytics"]["age_group"], "wazae")
 
         # Admin GET filtered by age_group=wazae
@@ -146,6 +153,7 @@ class PracticesTests(TestCase):
         self.assertEqual(mcp_out.assessed_players, 1)
         self.assertEqual(mcp_out.players[0].age_group, "wazae")
         self.assertEqual(mcp_out.players[0].latest_passing_rate, 90.0)
+        self.assertEqual(mcp_out.players[0].latest_tracking, 8.5)
 
         # Admin DELETE removes measurement
         res_del = self.client.delete(f"{url}{m_id}/")

@@ -26,7 +26,7 @@ function getTodayIso() {
   return `${y}-${m}-${day}`;
 }
 
-function previewScore({ sprintDistanceM, sprintTimeS, endurance, passesAttempted, passesCompleted, positioning, defensiveAbility, coachability }) {
+function previewScore({ sprintDistanceM, sprintTimeS, endurance, passesAttempted, passesCompleted, positioning, defensiveAbility, tracking, coachability }) {
   const dist = Math.max(0, Number(sprintDistanceM) || 0);
   const timeS = Math.max(0, Number(sprintTimeS) || 0);
   const computedSpeed = dist > 0 && timeS > 0 ? Math.round(((dist / timeS) * 3.6) * 100) / 100 : 0;
@@ -40,6 +40,7 @@ function previewScore({ sprintDistanceM, sprintTimeS, endurance, passesAttempted
     passPct,
     Math.min(10, Math.max(0, Number(positioning) || 0)) * 10,
     Math.min(10, Math.max(0, Number(defensiveAbility) || 0)) * 10,
+    Math.min(10, Math.max(0, Number(tracking) || 0)) * 10,
     Math.min(10, Math.max(0, Number(coachability) || 0)) * 10,
   ];
   return {
@@ -80,6 +81,7 @@ export default function PracticesView({
   const [passesCompleted, setPassesCompleted] = useState('24');
   const [positioning, setPositioning] = useState('7');
   const [defensiveAbility, setDefensiveAbility] = useState('7');
+  const [tracking, setTracking] = useState('7');
   const [coachability, setCoachability] = useState('8');
   const [notes, setNotes] = useState('');
   const [saving, setSaving] = useState(false);
@@ -130,6 +132,7 @@ export default function PracticesView({
         setPassesCompleted(String(player.latest.passes_completed || 24));
         setPositioning(String(player.latest.positioning));
         setDefensiveAbility(String(player.latest.defensive_ability));
+        setTracking(String(player.latest.tracking ?? 7));
         setCoachability(String(player.latest.coachability));
       }
     } else if (!selectedPlayerPk && players.length > 0) {
@@ -150,9 +153,10 @@ export default function PracticesView({
         passesCompleted,
         positioning,
         defensiveAbility,
+        tracking,
         coachability,
       }),
-    [sprintDistanceM, sprintTimeS, endurance, passesAttempted, passesCompleted, positioning, defensiveAbility, coachability]
+    [sprintDistanceM, sprintTimeS, endurance, passesAttempted, passesCompleted, positioning, defensiveAbility, tracking, coachability]
   );
 
   const handleSave = async (e) => {
@@ -178,6 +182,7 @@ export default function PracticesView({
         passes_completed: parseInt(passesCompleted, 10) || 0,
         positioning: Number(positioning),
         defensive_ability: Number(defensiveAbility),
+        tracking: Number(tracking),
         coachability: Number(coachability),
         notes: notes.trim(),
       });
@@ -467,7 +472,7 @@ export default function PracticesView({
             </div>
           </div>
 
-          {/* 6 Core Measurements */}
+          {/* 7 Core Measurements */}
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
             <div>
               <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Sprint Distance (m) *</label>
@@ -508,6 +513,10 @@ export default function PracticesView({
             <div>
               <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Defensive Ability (1–10) *</label>
               <input type="number" step="0.5" min="1" max="10" required className="form-input" value={defensiveAbility} onChange={(e) => setDefensiveAbility(e.target.value)} />
+            </div>
+            <div>
+              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Tracking (1–10) *</label>
+              <input type="number" step="0.5" min="1" max="10" required className="form-input" value={tracking} onChange={(e) => setTracking(e.target.value)} />
             </div>
             <div>
               <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Coachability (1–10) *</label>
@@ -674,6 +683,7 @@ export default function PracticesView({
                       { k: 'passing_rate', label: 'Passing', val: `${latest.passing_rate}%` },
                       { k: 'positioning', label: 'Positioning', val: `${latest.positioning}/10` },
                       { k: 'defensive_ability', label: 'Defense', val: `${latest.defensive_ability}/10` },
+                      { k: 'tracking', label: 'Tracking', val: `${latest.tracking}/10` },
                       { k: 'coachability', label: 'Coachability', val: `${latest.coachability}/10` },
                     ].map((m) => {
                       const d = p.deltas_vs_previous?.[m.k];
@@ -767,6 +777,7 @@ export default function PracticesView({
                             <th style={{ padding: '6px 8px' }}>Passing</th>
                             <th style={{ padding: '6px 8px' }}>Pos.</th>
                             <th style={{ padding: '6px 8px' }}>Def.</th>
+                            <th style={{ padding: '6px 8px' }}>Track.</th>
                             <th style={{ padding: '6px 8px' }}>Coach.</th>
                             <th style={{ padding: '6px 8px' }}>Overall</th>
                             <th style={{ padding: '6px 8px' }}></th>
@@ -786,6 +797,7 @@ export default function PracticesView({
                               </td>
                               <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.positioning}</td>
                               <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.defensive_ability}</td>
+                              <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.tracking}</td>
                               <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.coachability}</td>
                               <td style={{ padding: '6px 8px', fontWeight: 800, color: '#30D158' }}>{h.overall_score}</td>
                               <td style={{ padding: '6px 8px', textAlign: 'right' }}>

@@ -1183,6 +1183,7 @@ def get_practice_performance_handler(
                 latest_passing_rate=latest.get("passing_rate"),
                 latest_positioning=latest.get("positioning"),
                 latest_defensive_ability=latest.get("defensive_ability"),
+                latest_tracking=latest.get("tracking"),
                 latest_coachability=latest.get("coachability"),
                 improvements=[imp["display"] for imp in row.get("improvements", [])],
                 declines=[dec["display"] for dec in row.get("declines", [])],

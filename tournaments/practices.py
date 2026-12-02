@@ -43,6 +43,11 @@ METRIC_META = {
         "unit": "/10",
         "advice": "Drill 1v1 jockeying/containment, recovery runs, and defensive compactness.",
     },
+    "tracking": {
+        "label": "Tracking",
+        "unit": "/10",
+        "advice": "Focus on off-the-ball awareness, tracking runners into the box, and immediate defensive transition.",
+    },
     "coachability": {
         "label": "Coachability",
         "unit": "/10",
@@ -88,15 +93,17 @@ def compute_overall_score(
     passing_rate: float,
     positioning: float,
     defensive_ability: float,
+    tracking: float = 5.0,
     coachability: float,
 ) -> float:
-    """Compute a 0-100 composite performance score across all six practice metrics."""
+    """Compute a 0-100 composite performance score across all seven practice metrics."""
     components = [
         normalize_metric("top_speed", top_speed),
         normalize_metric("endurance", endurance),
         normalize_metric("passing_rate", passing_rate),
         normalize_metric("positioning", positioning),
         normalize_metric("defensive_ability", defensive_ability),
+        normalize_metric("tracking", tracking),
         normalize_metric("coachability", coachability),
     ]
     return round(sum(components) / len(components), 1)
@@ -174,6 +181,7 @@ def build_player_practice_analytics(
         "passing_rate",
         "positioning",
         "defensive_ability",
+        "tracking",
         "coachability",
     )
 

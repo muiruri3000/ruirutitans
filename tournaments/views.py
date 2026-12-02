@@ -4137,6 +4137,7 @@ class PracticeDashboardAPIView(views.APIView):
             endurance = _parse_float("endurance", 1.0, 10.0, 5.0)
             positioning = _parse_float("positioning", 1.0, 10.0, 5.0)
             defensive_ability = _parse_float("defensive_ability", 1.0, 10.0, 5.0)
+            tracking = _parse_float("tracking", 1.0, 10.0, 5.0)
             coachability = _parse_float("coachability", 1.0, 10.0, 5.0)
             passes_attempted = _parse_int("passes_attempted", 0, 0)
             passes_completed = _parse_int("passes_completed", 0, 0)
@@ -4164,6 +4165,7 @@ class PracticeDashboardAPIView(views.APIView):
             passing_rate=passing_rate,
             positioning=positioning,
             defensive_ability=defensive_ability,
+            tracking=tracking,
             coachability=coachability,
             attendance_status=attendance_status,
             notes=str(data.get("notes") or "").strip()[:2000],
