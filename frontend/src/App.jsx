@@ -3398,7 +3398,9 @@ export default function App() {
     { key: 'archives', label: '🏛️ Archives' },
     ...(isLoggedIn ? [{ key: 'voting', label: '⭐ TOTW & TOTT (Vote)' }] : []),
     { key: 'stats', label: '📈 Player Stats' },
+    { key: 'predictions', label: '🎯 Predictions' },
     { key: 'transfers', label: '🔄 Transfers' },
+    ...(isAdmin ? [{ key: 'practices', label: '🏃 Practices' }] : []),
     ...(isAdmin || canManageTeams ? [{ key: 'balancer', label: '⚖️ Team Balancer' }] : []),
     ...(isAdmin || canManageTactics ? [{ key: 'tactics', label: '📋 Tactics' }] : []),
     ...(playerUser
