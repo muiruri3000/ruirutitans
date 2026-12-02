@@ -18,6 +18,8 @@ from .models import (
     HighlightVideo,
     VisitorComment,
     AuditLog,
+    SeasonPrediction,
+    PracticeMeasurement,
 )
 from .serializers import (
     CategorySerializer,
@@ -3822,6 +3824,371 @@ class AuditLogListAPIView(views.APIView):
             },
             "actors": actors_list,
         })
+
+
+class SeasonPredictionListCreateAPIView(views.APIView):
+    """
+    GET /api/categories/<key>/predictions/
+    Returns canonical actual standings/top scorers plus all stored season predictions
+    scored for accuracy against actual results.
+
+    POST /api/categories/<key>/predictions/
+    Creates a new preseason/midseason/fan prediction for the category (authenticated CMS or player).
+    """
+
+    authentication_classes = []
+    permission_classes = [permissions.AllowAny]
+
+    def _resolve_actor(self, request):
+        from .services import get_authenticated_cms_from_request, get_authenticated_player_from_request
+
+        cms = get_authenticated_cms_from_request(request)
+        if cms:
+            return "cms", getattr(cms, "username", "") or "admin"
+        player = get_authenticated_player_from_request(request)
+        if player:
+            return "player", player.username or player.name or player.player_id
+        if getattr(request, "user", None) and request.user.is_authenticated:
+            role = "cms" if (request.user.is_staff or request.user.is_superuser) else "player"
+            return role, request.user.username or "user"
+        return None, ""
+
+    def get(self, request, key):
+        from .predictions import evaluate_stored_prediction, get_category_actual_summary
+
+        category = Category.objects.filter(key=key).first()
+        if not category:
+            return Response({"error": "Category not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        actual = get_category_actual_summary(category)
+        qs = SeasonPrediction.objects.filter(category=category).select_related("category")
+        pred_type = (request.query_params.get("type") or "").strip().lower()
+        if pred_type and pred_type != "all":
+            qs = qs.filter(prediction_type=pred_type)
+
+        predictions = [evaluate_stored_prediction(pred, actual_summary=actual) for pred in qs[:100]]
+        return Response(
+            {
+                "status": "success",
+                "actual": actual,
+                "predictions": predictions,
+                "count": len(predictions),
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request, key):
+        from .predictions import evaluate_stored_prediction, get_category_actual_summary
+
+        actor_role, actor_name = self._resolve_actor(request)
+        if not actor_role:
+            return Response(
+                {"error": "Authentication required to submit a season prediction."},
+                status=status.HTTP_401_UNAUTHORIZED,
+            )
+
+        category = Category.objects.filter(key=key).first()
+        if not category:
+            return Response({"error": "Category not found"}, status=status.HTTP_404_NOT_FOUND)
+
+        data = request.data if isinstance(request.data, dict) else {}
+        predictor_name = str(data.get("predictor_name") or actor_name or "").strip()
+        if not predictor_name:
+            return Response({"error": "predictor_name is required."}, status=status.HTTP_400_BAD_REQUEST)
+
+        valid_types = {choice[0] for choice in SeasonPrediction.PREDICTION_TYPE_CHOICES}
+        prediction_type = str(data.get("prediction_type") or "preseason").strip().lower()
+        if prediction_type not in valid_types:
+            prediction_type = "preseason"
+
+        def _clean_str_list(val):
+            if not isinstance(val, list):
+                return []
+            return [str(item).strip() for item in val if str(item).strip()]
+
+        predicted_standings = _clean_str_list(data.get("predicted_standings"))
+        predicted_champion = str(data.get("predicted_champion") or "").strip()
+        predicted_top_four = _clean_str_list(data.get("predicted_top_four"))
+        predicted_bottom_two = _clean_str_list(data.get("predicted_bottom_two"))
+        predicted_top_scorer = str(data.get("predicted_top_scorer") or "").strip()
+        notes = str(data.get("notes") or "").strip()
+
+        if not any([predicted_standings, predicted_champion, predicted_top_four, predicted_bottom_two, predicted_top_scorer]):
+            return Response(
+                {"error": "Provide at least one prediction field (standings order, champion, top 4, bottom 2, or top scorer)."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        pred = SeasonPrediction.objects.create(
+            category=category,
+            predictor_name=predictor_name[:128],
+            prediction_type=prediction_type,
+            predicted_standings=predicted_standings,
+            predicted_champion=predicted_champion[:128],
+            predicted_top_four=predicted_top_four,
+            predicted_bottom_two=predicted_bottom_two,
+            predicted_top_scorer=predicted_top_scorer[:128],
+            notes=notes[:2000],
+            created_by=actor_name[:128],
+        )
+
+        actual = get_category_actual_summary(category)
+        return Response(
+            {
+                "status": "success",
+                "prediction": evaluate_stored_prediction(pred, actual_summary=actual),
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class SeasonPredictionDetailAPIView(views.APIView):
+    """DELETE /api/categories/<key>/predictions/<prediction_id>/ (CMS admin only)."""
+
+    permission_classes = [IsCMSAdmin]
+
+    def delete(self, request, key, prediction_id):
+        pred = SeasonPrediction.objects.filter(category__key=key, id=prediction_id).first()
+        if not pred:
+            return Response({"error": "Prediction not found"}, status=status.HTTP_404_NOT_FOUND)
+        pred.delete()
+        return Response({"status": "success", "deleted_id": prediction_id}, status=status.HTTP_200_OK)
+
+
+class PracticeDashboardAPIView(views.APIView):
+    """
+    Admin-only Practices endpoint.
+    GET /api/admin/practices/?age_group=all|u13|u15|u21|wazae|unassigned&category=...&q=...
+    POST /api/admin/practices/ -> Record a daily practice performance measurement for a player.
+    """
+
+    permission_classes = [IsCMSAdmin]
+
+    def _get_admin_username(self, request):
+        from .services import get_authenticated_cms_from_request
+
+        cms = get_authenticated_cms_from_request(request)
+        if cms:
+            return getattr(cms, "username", "") or "admin"
+        if getattr(request, "user", None) and request.user.is_authenticated:
+            return request.user.username or "admin"
+        return "admin"
+
+    def get(self, request):
+        from collections import defaultdict
+        from .practices import AGE_GROUPS, build_player_practice_analytics
+
+        age_group_filter = (request.query_params.get("age_group") or "all").strip().lower()
+        category_filter = (request.query_params.get("category") or "").strip()
+        q = (request.query_params.get("q") or "").strip().lower()
+
+        players_qs = (
+            Player.objects.filter(is_unknown=False, is_active=True)
+            .select_related("team", "category", "team__category")
+            .order_by("name", "id")
+        )
+        if category_filter and category_filter != "all":
+            players_qs = players_qs.filter(
+                Q(category__key=category_filter) | Q(team__category__key=category_filter)
+            )
+
+        players_list = list(players_qs)
+        player_pks = [p.id for p in players_list]
+
+        measurements_by_player = defaultdict(list)
+        if player_pks:
+            for m in PracticeMeasurement.objects.filter(player_id__in=player_pks).select_related("player"):
+                measurements_by_player[m.player_id].append(m)
+
+        all_analytics = [
+            build_player_practice_analytics(p, measurements_by_player.get(p.id, []))
+            for p in players_list
+        ]
+
+        # Age-group counts before age_group filtering (after category filter)
+        age_group_counts = {"all": len(all_analytics), "u13": 0, "u15": 0, "u21": 0, "wazae": 0, "unassigned": 0}
+        for item in all_analytics:
+            g = item["age_group"]
+            if g in age_group_counts:
+                age_group_counts[g] += 1
+
+        filtered = all_analytics
+        if age_group_filter and age_group_filter != "all":
+            filtered = [item for item in filtered if item["age_group"] == age_group_filter]
+        if q:
+            filtered = [
+                item
+                for item in filtered
+                if q in (item["name"] or "").lower()
+                or q in (item["team_name"] or "").lower()
+                or q in (item["player_id"] or "").lower()
+                or q in (item["position"] or "").lower()
+            ]
+
+        # Sort: rated players first (highest overall score), then unrated alphabetically
+        filtered.sort(
+            key=lambda x: (x["overall_score"] is None, -(x["overall_score"] or 0.0), (x["name"] or "").lower())
+        )
+
+        assessed = [item for item in filtered if item["sessions_count"] > 0]
+        total_sessions = sum(item["sessions_count"] for item in filtered)
+        avg_overall = (
+            round(sum(item["overall_score"] for item in assessed if item["overall_score"] is not None) / len(assessed), 1)
+            if assessed
+            else None
+        )
+        improving_candidates = [
+            item for item in assessed if item.get("overall_delta") is not None and item["overall_delta"] > 0
+        ]
+        improving_candidates.sort(key=lambda x: x["overall_delta"], reverse=True)
+        most_improved = (
+            {
+                "player_pk": improving_candidates[0]["player_pk"],
+                "name": improving_candidates[0]["name"],
+                "age_group_label": improving_candidates[0]["age_group_label"],
+                "overall_delta": improving_candidates[0]["overall_delta"],
+                "overall_score": improving_candidates[0]["overall_score"],
+            }
+            if improving_candidates
+            else None
+        )
+
+        return Response(
+            {
+                "status": "success",
+                "age_groups": AGE_GROUPS,
+                "age_group_counts": age_group_counts,
+                "summary": {
+                    "total_players": len(filtered),
+                    "assessed_players": len(assessed),
+                    "total_sessions": total_sessions,
+                    "avg_overall_score": avg_overall,
+                    "most_improved_player": most_improved,
+                },
+                "players": filtered,
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request):
+        from datetime import date as date_cls
+        from django.utils import timezone
+        from .practices import build_player_practice_analytics
+
+        data = request.data if isinstance(request.data, dict) else {}
+        player_pk = data.get("player_pk")
+        player_id = str(data.get("player_id") or "").strip()
+
+        player = None
+        if player_pk:
+            player = Player.objects.select_related("team", "category", "team__category").filter(id=player_pk).first()
+        elif player_id:
+            player = Player.objects.select_related("team", "category", "team__category").filter(player_id=player_id).first()
+
+        if not player:
+            return Response({"error": "Valid player_pk or player_id is required."}, status=status.HTTP_404_NOT_FOUND)
+
+        # Optional DOB update so admin can categorize players missing a date_of_birth
+        raw_dob = str(data.get("date_of_birth") or "").strip()
+        if raw_dob:
+            try:
+                parsed_dob = date_cls.fromisoformat(raw_dob)
+                if player.date_of_birth != parsed_dob:
+                    player.date_of_birth = parsed_dob
+                    player.save(update_fields=["date_of_birth"])
+            except ValueError:
+                return Response({"error": "Invalid date_of_birth format (use YYYY-MM-DD)."}, status=status.HTTP_400_BAD_REQUEST)
+
+        raw_date = str(data.get("session_date") or "").strip()
+        if raw_date:
+            try:
+                session_date = date_cls.fromisoformat(raw_date)
+            except ValueError:
+                return Response({"error": "Invalid session_date format (use YYYY-MM-DD)."}, status=status.HTTP_400_BAD_REQUEST)
+        else:
+            session_date = timezone.localdate()
+
+        def _parse_float(key, lo, hi, default):
+            raw = data.get(key, default)
+            try:
+                val = float(raw)
+            except (TypeError, ValueError):
+                raise ValueError(f"{key} must be a number.")
+            if val < lo or val > hi:
+                raise ValueError(f"{key} must be between {lo} and {hi}.")
+            return val
+
+        def _parse_int(key, lo, default=0):
+            raw = data.get(key, default)
+            try:
+                val = int(raw)
+            except (TypeError, ValueError):
+                raise ValueError(f"{key} must be an integer.")
+            if val < lo:
+                raise ValueError(f"{key} must be >= {lo}.")
+            return val
+
+        try:
+            top_speed = _parse_float("top_speed", 0.0, 50.0, 0.0)
+            endurance = _parse_float("endurance", 1.0, 10.0, 5.0)
+            positioning = _parse_float("positioning", 1.0, 10.0, 5.0)
+            defensive_ability = _parse_float("defensive_ability", 1.0, 10.0, 5.0)
+            coachability = _parse_float("coachability", 1.0, 10.0, 5.0)
+            passes_attempted = _parse_int("passes_attempted", 0, 0)
+            passes_completed = _parse_int("passes_completed", 0, 0)
+            if passes_attempted > 0 and passes_completed > passes_attempted:
+                raise ValueError("passes_completed cannot exceed passes_attempted.")
+            passing_rate = _parse_float("passing_rate", 0.0, 100.0, 0.0) if passes_attempted == 0 else 0.0
+        except ValueError as exc:
+            return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
+
+        valid_attendance = {c[0] for c in PracticeMeasurement.ATTENDANCE_CHOICES}
+        attendance_status = str(data.get("attendance_status") or "present").strip().lower()
+        if attendance_status not in valid_attendance:
+            attendance_status = "present"
+
+        measurement = PracticeMeasurement.objects.create(
+            player=player,
+            session_date=session_date,
+            session_title=str(data.get("session_title") or "").strip()[:128],
+            top_speed=top_speed,
+            endurance=endurance,
+            passes_attempted=passes_attempted,
+            passes_completed=passes_completed,
+            passing_rate=passing_rate,
+            positioning=positioning,
+            defensive_ability=defensive_ability,
+            coachability=coachability,
+            attendance_status=attendance_status,
+            notes=str(data.get("notes") or "").strip()[:2000],
+            recorded_by=self._get_admin_username(request)[:128],
+        )
+
+        all_player_measurements = list(PracticeMeasurement.objects.filter(player=player).select_related("player"))
+        player_analytics = build_player_practice_analytics(player, all_player_measurements)
+
+        return Response(
+            {
+                "status": "success",
+                "measurement": measurement.to_dict(),
+                "player_analytics": player_analytics,
+            },
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class PracticeMeasurementDetailAPIView(views.APIView):
+    """DELETE /api/admin/practices/<measurement_id>/ (CMS admin only)."""
+
+    permission_classes = [IsCMSAdmin]
+
+    def delete(self, request, measurement_id):
+        m = PracticeMeasurement.objects.filter(id=measurement_id).first()
+        if not m:
+            return Response({"error": "Practice measurement not found."}, status=status.HTTP_404_NOT_FOUND)
+        m.delete()
+        return Response({"status": "success", "deleted_id": measurement_id}, status=status.HTTP_200_OK)
+
 
 
 

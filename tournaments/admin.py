@@ -1,5 +1,5 @@
 from django.contrib import admin
-from .models import Category, Team, Player, Referee, Fixture, MatchEvent, GlobalSettings, VotingRound, PositionVote, AuditLog
+from .models import Category, Team, Player, Referee, Fixture, MatchEvent, GlobalSettings, VotingRound, PositionVote, AuditLog, SeasonPrediction, PracticeMeasurement
 
 
 class PlayerInline(admin.TabularInline):
@@ -145,5 +145,21 @@ class AuditLogAdmin(admin.ModelAdmin):
     list_filter = ("event_type", "actor_type", "actor_role", "category_key")
     search_fields = ("actor_username", "actor_name", "action", "target", "ip_address")
     readonly_fields = ("created_at",)
+
+
+@admin.register(SeasonPrediction)
+class SeasonPredictionAdmin(admin.ModelAdmin):
+    list_display = ("predictor_name", "category", "prediction_type", "predicted_champion", "predicted_top_scorer", "created_at")
+    list_filter = ("category", "prediction_type")
+    search_fields = ("predictor_name", "predicted_champion", "predicted_top_scorer", "notes")
+    readonly_fields = ("created_at", "updated_at")
+
+
+@admin.register(PracticeMeasurement)
+class PracticeMeasurementAdmin(admin.ModelAdmin):
+    list_display = ("player", "session_date", "overall_score", "top_speed", "endurance", "passing_rate", "positioning", "defensive_ability", "coachability", "recorded_by")
+    list_filter = ("session_date", "attendance_status")
+    search_fields = ("player__name", "player__player_id", "session_title", "notes", "recorded_by")
+    readonly_fields = ("passing_rate", "overall_score", "created_at", "updated_at")
 
 

@@ -20,6 +20,8 @@ from tournaments.models import (
     PositionVote,
     HighlightVideo,
     AuditLog,
+    SeasonPrediction,
+    PracticeMeasurement,
 )
 from mcp_server.auth import VerifiedActor
 from mcp_server.schemas import (
@@ -73,6 +75,19 @@ from mcp_server.schemas import (
     AuditLogEntry,
     GetCleanSheetsAndCardsInput,
     GetCleanSheetsAndCardsOutput,
+    GetSeasonPredictionsInput,
+    GetSeasonPredictionsOutput,
+    ActualTopScorerItem,
+    TeamPredictionComparisonItem,
+    PredictionEvaluationOutput,
+    StoredPredictionEvaluationItem,
+    GetTeamProjectionsInput,
+    GetTeamProjectionsOutput,
+    TeamProjectionItem,
+    GetPracticePerformanceInput,
+    GetPracticePerformanceOutput,
+    PracticeAreaOfImprovementItem,
+    PlayerPracticeSummaryItem,
     TeamCleanSheetItem,
     GoalkeeperCleanSheetItem,
     PlayerCardItem,
@@ -924,4 +939,260 @@ def get_clean_sheets_and_cards_handler(
         player_cards=player_card_items[:params.limit],
         team_cards=team_card_items[:params.limit],
         active_bans_summary=len(active_banned_player_ids),
+    )
+
+
+def _to_evaluation_output(eval_dict: dict[str, Any]) -> PredictionEvaluationOutput:
+    return PredictionEvaluationOutput(
+        predicted_champion=eval_dict.get("predicted_champion", ""),
+        actual_champion=eval_dict.get("actual_champion", ""),
+        champion_correct=eval_dict.get("champion_correct"),
+        predicted_top_four=eval_dict.get("predicted_top_four", []),
+        actual_top_four=eval_dict.get("actual_top_four", []),
+        top_four_hits=eval_dict.get("top_four_hits", []),
+        top_four_hit_count=eval_dict.get("top_four_hit_count", 0),
+        top_four_total=eval_dict.get("top_four_total", 0),
+        top_four_accuracy_pct=eval_dict.get("top_four_accuracy_pct"),
+        predicted_bottom_two=eval_dict.get("predicted_bottom_two", []),
+        actual_bottom_two=eval_dict.get("actual_bottom_two", []),
+        bottom_two_hits=eval_dict.get("bottom_two_hits", []),
+        bottom_two_hit_count=eval_dict.get("bottom_two_hit_count", 0),
+        bottom_two_total=eval_dict.get("bottom_two_total", 0),
+        bottom_two_accuracy_pct=eval_dict.get("bottom_two_accuracy_pct"),
+        predicted_top_scorer=eval_dict.get("predicted_top_scorer", ""),
+        actual_top_scorers=[
+            ActualTopScorerItem(**s) for s in eval_dict.get("actual_top_scorers", [])
+        ],
+        top_scorer_correct=eval_dict.get("top_scorer_correct"),
+        exact_position_matches=eval_dict.get("exact_position_matches", 0),
+        matched_team_count=eval_dict.get("matched_team_count", 0),
+        mean_absolute_rank_error=eval_dict.get("mean_absolute_rank_error"),
+        overall_accuracy_score=eval_dict.get("overall_accuracy_score"),
+        unmatched_teams=eval_dict.get("unmatched_teams", []),
+        team_comparisons=[
+            TeamPredictionComparisonItem(**row) for row in eval_dict.get("team_comparisons", [])
+        ],
+    )
+
+
+def get_season_predictions_handler(
+    actor: VerifiedActor,
+    params: GetSeasonPredictionsInput,
+) -> GetSeasonPredictionsOutput:
+    """Fetch stored season predictions and/or evaluate ad-hoc predictions against actual standings & scorers."""
+    from tournaments.predictions import (
+        evaluate_prediction,
+        evaluate_stored_prediction,
+        get_category_actual_summary,
+    )
+
+    cat = Category.objects.filter(key=params.category_key).first()
+    if not cat:
+        raise ValueError(f"Category '{params.category_key}' not found.")
+
+    actual = get_category_actual_summary(cat)
+    qs = SeasonPrediction.objects.filter(category=cat).select_related("category")
+    if params.prediction_type:
+        qs = qs.filter(prediction_type=params.prediction_type.strip().lower())
+
+    stored_items: list[StoredPredictionEvaluationItem] = []
+    for pred in qs[:50]:
+        enriched = evaluate_stored_prediction(pred, actual_summary=actual)
+        stored_items.append(
+            StoredPredictionEvaluationItem(
+                id=enriched["id"],
+                predictor_name=sanitize_untrusted_text(enriched["predictor_name"], max_length=128),
+                prediction_type=enriched["prediction_type"],
+                notes=sanitize_untrusted_text(enriched.get("notes", ""), max_length=500),
+                created_by=sanitize_untrusted_text(enriched.get("created_by", ""), max_length=128),
+                created_at=enriched.get("created_at") or "",
+                evaluation=_to_evaluation_output(enriched["evaluation"]),
+            )
+        )
+
+    ad_hoc_eval: PredictionEvaluationOutput | None = None
+    if any(
+        [
+            params.ad_hoc_standings,
+            params.ad_hoc_champion,
+            params.ad_hoc_top_four,
+            params.ad_hoc_bottom_two,
+            params.ad_hoc_top_scorer,
+        ]
+    ):
+        eval_dict = evaluate_prediction(
+            actual,
+            predicted_standings=params.ad_hoc_standings,
+            predicted_champion=params.ad_hoc_champion or "",
+            predicted_top_four=params.ad_hoc_top_four,
+            predicted_bottom_two=params.ad_hoc_bottom_two,
+            predicted_top_scorer=params.ad_hoc_top_scorer or "",
+        )
+        ad_hoc_eval = _to_evaluation_output(eval_dict)
+
+    return GetSeasonPredictionsOutput(
+        category_key=cat.key,
+        category_label=cat.label,
+        is_ended=bool(actual["is_ended"]),
+        total_fixtures=actual["total_fixtures"],
+        played_fixtures=actual["played_fixtures"],
+        all_fixtures_played=bool(actual["all_fixtures_played"]),
+        actual_champion=actual["actual_champion"],
+        actual_top_four=actual["actual_top_four"],
+        actual_bottom_two=actual["actual_bottom_two"],
+        actual_top_scorers=[ActualTopScorerItem(**s) for s in actual["actual_top_scorers"]],
+        stored_predictions=stored_items,
+        ad_hoc_evaluation=ad_hoc_eval,
+    )
+
+
+def get_team_projections_handler(
+    actor: VerifiedActor,
+    params: GetTeamProjectionsInput,
+) -> GetTeamProjectionsOutput:
+    """Expose live team analytics, form metrics, and mathematical tournament projections."""
+    from tournaments.services import compute_team_analytics
+
+    cat = Category.objects.filter(key=params.category_key).first()
+    if not cat:
+        raise ValueError(f"Category '{params.category_key}' not found.")
+
+    teams_qs = cat.teams.all().order_by("name")
+    if params.team_name:
+        teams_qs = teams_qs.filter(name__icontains=params.team_name.strip())
+
+    items: list[TeamProjectionItem] = []
+    for team in teams_qs:
+        analytics = compute_team_analytics(cat, team.team_id)
+        if not analytics:
+            continue
+        proj = analytics.get("tournament_projections") or {}
+        form = analytics.get("form") or {}
+        items.append(
+            TeamProjectionItem(
+                team_id=team.team_id,
+                team_name=team.name,
+                current_rank=proj.get("current_rank"),
+                current_points=int(proj.get("current_points", 0) or 0),
+                matches_remaining=int(proj.get("matches_remaining", 0) or 0),
+                max_possible_points=proj.get("max_possible_points"),
+                mathematically_eliminated=bool(proj.get("mathematically_eliminated", False)),
+                champion_probability=proj.get("champion_probability"),
+                top2_probability=proj.get("top2_probability"),
+                top4_probability=proj.get("top4_probability"),
+                knockout_progress_probability=proj.get("knockout_progress_probability"),
+                cup_winner_probability=proj.get("cup_winner_probability"),
+                form_badges=list(form.get("badges") or []),
+                win_rate=float(form.get("win_rate") or 0.0),
+                goals_per_match=float(form.get("goals_per_match") or 0.0),
+                clean_sheets=int(form.get("clean_sheets") or 0),
+                active_suspensions_count=len(analytics.get("active_suspensions") or []),
+            )
+        )
+
+    items.sort(key=lambda x: (x.current_rank is None, x.current_rank or 999, x.team_name.lower()))
+    return GetTeamProjectionsOutput(
+        category_key=cat.key,
+        category_label=cat.label,
+        mode=cat.mode,
+        is_ended=bool(cat.is_ended),
+        teams=items,
+    )
+
+
+def get_practice_performance_handler(
+    actor: VerifiedActor,
+    params: GetPracticePerformanceInput,
+) -> GetPracticePerformanceOutput:
+    """Retrieve admin practice measurements, age-group categorization, improvements, and coaching focus areas."""
+    from collections import defaultdict
+    from tournaments.practices import build_player_practice_analytics
+
+    qs = (
+        Player.objects.filter(is_unknown=False, is_active=True)
+        .select_related("team", "category", "team__category")
+        .order_by("name", "id")
+    )
+    if params.category_key:
+        qs = qs.filter(
+            Q(category__key=params.category_key.strip())
+            | Q(team__category__key=params.category_key.strip())
+        )
+    if params.player_name:
+        qs = qs.filter(name__icontains=params.player_name.strip())
+
+    players_list = list(qs)
+    pks = [p.id for p in players_list]
+    measurements_by_player: dict[int, list[PracticeMeasurement]] = defaultdict(list)
+    if pks:
+        for m in PracticeMeasurement.objects.filter(player_id__in=pks).select_related("player"):
+            measurements_by_player[m.player_id].append(m)
+
+    all_analytics = [
+        build_player_practice_analytics(p, measurements_by_player.get(p.id, []))
+        for p in players_list
+    ]
+
+    age_group_counts = {"all": len(all_analytics), "u13": 0, "u15": 0, "u21": 0, "wazae": 0, "unassigned": 0}
+    for row in all_analytics:
+        if row["age_group"] in age_group_counts:
+            age_group_counts[row["age_group"]] += 1
+
+    filtered = all_analytics
+    if params.age_group and params.age_group.strip().lower() != "all":
+        ag = params.age_group.strip().lower()
+        filtered = [r for r in filtered if r["age_group"] == ag]
+
+    filtered.sort(
+        key=lambda x: (x["overall_score"] is None, -(x["overall_score"] or 0.0), (x["name"] or "").lower())
+    )
+
+    assessed = [r for r in filtered if r["sessions_count"] > 0]
+    total_sessions = sum(r["sessions_count"] for r in filtered)
+    avg_overall = (
+        round(sum(r["overall_score"] for r in assessed if r["overall_score"] is not None) / len(assessed), 1)
+        if assessed
+        else None
+    )
+
+    out_items: list[PlayerPracticeSummaryItem] = []
+    for row in filtered[: params.limit]:
+        latest = row.get("latest") or {}
+        out_items.append(
+            PlayerPracticeSummaryItem(
+                player_id=row["player_id"],
+                player_name=row["name"],
+                team_name=row["team_name"],
+                position=row["position"],
+                age=row["age"],
+                age_group=row["age_group"],
+                age_group_label=row["age_group_label"],
+                sessions_count=row["sessions_count"],
+                overall_score=row["overall_score"],
+                performance_tier=row["performance_tier"],
+                trend=row["trend"],
+                overall_delta=row["overall_delta"],
+                latest_session_date=latest.get("session_date"),
+                latest_top_speed=latest.get("top_speed"),
+                latest_endurance=latest.get("endurance"),
+                latest_passing_rate=latest.get("passing_rate"),
+                latest_positioning=latest.get("positioning"),
+                latest_defensive_ability=latest.get("defensive_ability"),
+                latest_coachability=latest.get("coachability"),
+                improvements=[imp["display"] for imp in row.get("improvements", [])],
+                declines=[dec["display"] for dec in row.get("declines", [])],
+                areas_of_improvement=[
+                    PracticeAreaOfImprovementItem(**area)
+                    for area in row.get("areas_of_improvement", [])
+                ],
+            )
+        )
+
+    return GetPracticePerformanceOutput(
+        total_players=len(filtered),
+        assessed_players=len(assessed),
+        total_sessions=total_sessions,
+        avg_overall_score=avg_overall,
+        age_group_counts=age_group_counts,
+        players=out_items,
     )

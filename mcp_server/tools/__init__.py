@@ -47,6 +47,12 @@ from mcp_server.schemas import (
     GetPlatformAuditLogsOutput,
     GetCleanSheetsAndCardsInput,
     GetCleanSheetsAndCardsOutput,
+    GetSeasonPredictionsInput,
+    GetSeasonPredictionsOutput,
+    GetTeamProjectionsInput,
+    GetTeamProjectionsOutput,
+    GetPracticePerformanceInput,
+    GetPracticePerformanceOutput,
 )
 from mcp_server.tools.tournaments_tools import (
     list_categories_handler,
@@ -66,6 +72,9 @@ from mcp_server.tools.tournaments_tools import (
     list_referees_handler,
     get_platform_audit_logs_handler,
     get_clean_sheets_and_cards_handler,
+    get_season_predictions_handler,
+    get_team_projections_handler,
+    get_practice_performance_handler,
 )
 
 
@@ -393,6 +402,94 @@ def register_readonly_tools(server: MCPServer) -> None:
             GetCleanSheetsAndCardsInput,
             {"category_key": category_key, "limit": limit},
             get_clean_sheets_and_cards_handler,
+            allowed_roles=STAFF_MCP_ROLES,
+        )
+
+    @server.tool(
+        name="get_season_predictions_and_accuracy",
+        title="Get Season Predictions & Accuracy Evaluation",
+        description=(
+            "Retrieve stored preseason/midseason predictions for a category and score their accuracy "
+            "against actual standings and top scorers (champion, top-4, bottom-2, top scorer, and per-team rank deltas). "
+            "Also supports evaluating ad-hoc pasted predictions on the fly."
+        ),
+        annotations=READONLY_TOOL_ANNOTATIONS,
+    )
+    async def get_season_predictions_tool(
+        ctx: Context,
+        category_key: str = Field(..., description="Tournament category key."),
+        prediction_type: str | None = Field(default=None, description="Optional filter: preseason, midseason, ai_model, or fan."),
+        ad_hoc_standings: list[str] | None = Field(default=None, description="Optional ordered list of predicted team names (1st to last) to evaluate."),
+        ad_hoc_champion: str | None = Field(default=None, description="Optional predicted champion team name."),
+        ad_hoc_top_four: list[str] | None = Field(default=None, description="Optional predicted top-4 team names."),
+        ad_hoc_bottom_two: list[str] | None = Field(default=None, description="Optional predicted bottom-2 team names."),
+        ad_hoc_top_scorer: str | None = Field(default=None, description="Optional predicted top scorer name."),
+    ) -> GetSeasonPredictionsOutput:
+        return await run_scoped_sync_tool(
+            "get_season_predictions_and_accuracy",
+            GetSeasonPredictionsInput,
+            {
+                "category_key": category_key,
+                "prediction_type": prediction_type,
+                "ad_hoc_standings": ad_hoc_standings,
+                "ad_hoc_champion": ad_hoc_champion,
+                "ad_hoc_top_four": ad_hoc_top_four,
+                "ad_hoc_bottom_two": ad_hoc_bottom_two,
+                "ad_hoc_top_scorer": ad_hoc_top_scorer,
+            },
+            get_season_predictions_handler,
+            allowed_roles=STAFF_MCP_ROLES,
+        )
+
+    @server.tool(
+        name="get_team_analytics_and_projections",
+        title="Get Team Analytics & Tournament Projections",
+        description=(
+            "Retrieve live mathematical tournament projections (champion, top-2, top-4 probabilities, "
+            "mathematical elimination, max points), recent form, win rate, clean sheets, and suspensions."
+        ),
+        annotations=READONLY_TOOL_ANNOTATIONS,
+    )
+    async def get_team_projections_tool(
+        ctx: Context,
+        category_key: str = Field(..., description="Tournament category key."),
+        team_name: str | None = Field(default=None, description="Optional team name filter. Omit for all teams in the category."),
+    ) -> GetTeamProjectionsOutput:
+        return await run_scoped_sync_tool(
+            "get_team_analytics_and_projections",
+            GetTeamProjectionsInput,
+            {"category_key": category_key, "team_name": team_name},
+            get_team_projections_handler,
+            allowed_roles=STAFF_MCP_ROLES,
+        )
+
+    @server.tool(
+        name="get_practice_performance",
+        title="Get Practice Performance & Player Progression",
+        description=(
+            "Retrieve player practice measurements (top speed, endurance, passing rate, positioning, "
+            "defensive ability, coachability), age-group categorization (U13, U15, U21, Wazae), "
+            "session-over-session improvements, and coaching areas of improvement."
+        ),
+        annotations=READONLY_TOOL_ANNOTATIONS,
+    )
+    async def get_practice_performance_tool(
+        ctx: Context,
+        age_group: str | None = Field(default=None, description="Optional age group: u13, u15, u21, wazae, or unassigned."),
+        player_name: str | None = Field(default=None, description="Optional player name filter."),
+        category_key: str | None = Field(default=None, description="Optional tournament category key filter."),
+        limit: int = Field(default=25, ge=1, le=100, description="Max players to return."),
+    ) -> GetPracticePerformanceOutput:
+        return await run_scoped_sync_tool(
+            "get_practice_performance",
+            GetPracticePerformanceInput,
+            {
+                "age_group": age_group,
+                "player_name": player_name,
+                "category_key": category_key,
+                "limit": limit,
+            },
+            get_practice_performance_handler,
             allowed_roles=STAFF_MCP_ROLES,
         )
 

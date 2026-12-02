@@ -1294,5 +1294,83 @@ export const api = {
       return await res.json();
     },
   },
+
+  predictions: {
+    async list(categoryKey, type = "all") {
+      const qs = type && type !== "all" ? `?type=${encodeURIComponent(type)}` : "";
+      const res = await fetch(`/api/categories/${encodeURIComponent(categoryKey)}/predictions/${qs}`, {
+        headers: defaultHeaders(),
+      });
+      if (!res.ok) throw new Error(`Failed to load predictions: ${res.status}`);
+      return await res.json();
+    },
+    async create(categoryKey, payload) {
+      const res = await fetch(`/api/categories/${encodeURIComponent(categoryKey)}/predictions/`, {
+        method: "POST",
+        headers: defaultHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to save prediction: ${res.status}`);
+      }
+      return await res.json();
+    },
+    async remove(categoryKey, predictionId) {
+      const res = await fetch(
+        `/api/categories/${encodeURIComponent(categoryKey)}/predictions/${encodeURIComponent(predictionId)}/`,
+        {
+          method: "DELETE",
+          headers: defaultHeaders(),
+        }
+      );
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to delete prediction: ${res.status}`);
+      }
+      return await res.json();
+    },
+  },
+
+  practices: {
+    async list({ ageGroup = "all", category = "all", q = "" } = {}) {
+      const params = new URLSearchParams();
+      if (ageGroup && ageGroup !== "all") params.set("age_group", ageGroup);
+      if (category && category !== "all") params.set("category", category);
+      if (q && q.trim()) params.set("q", q.trim());
+      const qs = params.toString() ? `?${params.toString()}` : "";
+      const res = await fetch(`/api/admin/practices/${qs}`, {
+        headers: defaultHeaders(),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to load practices: ${res.status}`);
+      }
+      return await res.json();
+    },
+    async create(payload) {
+      const res = await fetch("/api/admin/practices/", {
+        method: "POST",
+        headers: defaultHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to record practice measurement: ${res.status}`);
+      }
+      return await res.json();
+    },
+    async remove(measurementId) {
+      const res = await fetch(`/api/admin/practices/${encodeURIComponent(measurementId)}/`, {
+        method: "DELETE",
+        headers: defaultHeaders(),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to delete measurement: ${res.status}`);
+      }
+      return await res.json();
+    },
+  },
 };
 

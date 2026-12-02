@@ -5,6 +5,8 @@ import TableView from './components/TableView';
 import FixturesView, { compareFixturesByDate, getFixtureDateSortValue } from './components/FixturesView';
 import CupProgressionView from './components/CupProgressionView';
 import StatsView from './components/StatsView';
+import PredictionsView from './components/PredictionsView';
+import PracticesView from './components/PracticesView';
 import ManageView from './components/ManageView';
 import TeamBalancerView from './components/TeamBalancerView';
 import VotingView from './components/VotingView';
@@ -4721,6 +4723,29 @@ export default function App() {
                 }
               } catch {}
             }}
+          />
+        )}
+
+        {/* =========================================================
+            6A-1B. SEASON PREDICTIONS & ACCURACY VIEW
+           ========================================================= */}
+        {currentView === 'predictions' && (
+          <PredictionsView
+            categories={data.categories}
+            activeCategoryKey={activeCategoryKey}
+            cmsUser={cmsUser}
+            playerUser={playerUser}
+            onOpenAuthModal={(tab) => setAuthModal({ open: true, tab: tab || 'player' })}
+          />
+        )}
+
+        {/* =========================================================
+            6A-1C. ADMIN PRACTICES & PERFORMANCE LAB
+           ========================================================= */}
+        {currentView === 'practices' && cmsUser && (
+          <PracticesView
+            categories={data.categories}
+            cmsUser={cmsUser}
           />
         )}
 

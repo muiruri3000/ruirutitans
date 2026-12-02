@@ -59,6 +59,10 @@ from .views import (
     PlayerBanListCreateAPIView,
     PlayerBanLiftAPIView,
     AuditLogListAPIView,
+    SeasonPredictionListCreateAPIView,
+    SeasonPredictionDetailAPIView,
+    PracticeDashboardAPIView,
+    PracticeMeasurementDetailAPIView,
 )
 
 app_name = "tournaments"
@@ -106,6 +110,8 @@ urlpatterns = [
     path("api/categories/<str:key>/toggle-archive/", CategoryToggleArchiveAPIView.as_view(), name="api_category_toggle_archive"),
     path("api/categories/<str:key>/teams/<str:team_id>/analytics/", TeamAnalyticsAPIView.as_view(), name="api_team_analytics"),
     path("api/categories/<str:key>/standings/", StandingsAPIView.as_view(), name="api_standings"),
+    path("api/categories/<str:key>/predictions/", SeasonPredictionListCreateAPIView.as_view(), name="api_category_predictions"),
+    path("api/categories/<str:key>/predictions/<int:prediction_id>/", SeasonPredictionDetailAPIView.as_view(), name="api_category_prediction_detail"),
     path("api/categories/<str:key>/h2h/", H2HComparisonAPIView.as_view(), name="api_category_h2h"),
     path("api/categories/<str:key>/export/standings-csv/", ExportStandingsCSVView.as_view(), name="api_export_standings_csv"),
     path("api/categories/<str:key>/export/fixtures-csv/", ExportFixturesCSVView.as_view(), name="api_export_fixtures_csv"),
@@ -134,6 +140,8 @@ urlpatterns = [
     path("api/categories/<str:key>/bans/", PlayerBanListCreateAPIView.as_view(), name="api_category_bans"),
     path("api/categories/<str:key>/bans/<int:pk>/lift/", PlayerBanLiftAPIView.as_view(), name="api_category_ban_lift"),
     path("api/admin/audit-logs/", AuditLogListAPIView.as_view(), name="api_admin_audit_logs"),
+    path("api/admin/practices/", PracticeDashboardAPIView.as_view(), name="api_admin_practices"),
+    path("api/admin/practices/<int:measurement_id>/", PracticeMeasurementDetailAPIView.as_view(), name="api_admin_practice_detail"),
 ]
 
 

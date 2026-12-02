@@ -54,12 +54,14 @@ export default function TopNav({
     { key: 'cup', label: '🏆 Cup' },
     ...(canAccessTactics ? [{ key: 'tactics', label: '📋 Tactics' }] : []),
     { key: 'stats', label: '📈 Stats' },
+    { key: 'predictions', label: '🎯 Predictions' },
     { key: 'transfers', label: '🔄 Transfers' },
     { key: 'ai_assistant', label: '🤖 AI Assistant' },
     ...(isLoggedIn ? [{ key: 'voting', label: '⭐ Voting' }] : []),
     { key: 'highlights', label: '🎥 Highlights' },
     { key: 'archives', label: '🏛️ Archives' },
     ...(canAccessBalancer ? [{ key: 'balancer', label: '⚖️ Balancer' }] : []),
+    ...(isAdmin ? [{ key: 'practices', label: '🏃 Practices' }] : []),
   ];
 
   return (

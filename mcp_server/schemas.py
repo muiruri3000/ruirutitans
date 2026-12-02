@@ -416,3 +416,178 @@ class GetCleanSheetsAndCardsOutput(BaseModel):
     team_cards: list[TeamCardItem] = Field(default_factory=list)
     active_bans_summary: int = 0
 
+
+class GetSeasonPredictionsInput(BaseModel):
+    category_key: str = Field(..., description="Tournament category key.")
+    prediction_type: str | None = Field(
+        default=None,
+        description="Optional filter: preseason, midseason, ai_model, or fan.",
+    )
+    ad_hoc_standings: list[str] | None = Field(
+        default=None,
+        description="Optional ordered list of predicted team names (1st to last) to evaluate on the fly.",
+    )
+    ad_hoc_champion: str | None = Field(default=None, description="Optional predicted champion team name.")
+    ad_hoc_top_four: list[str] | None = Field(default=None, description="Optional predicted top-4 team names.")
+    ad_hoc_bottom_two: list[str] | None = Field(default=None, description="Optional predicted bottom-2 team names.")
+    ad_hoc_top_scorer: str | None = Field(default=None, description="Optional predicted top scorer name.")
+
+
+class ActualTopScorerItem(BaseModel):
+    player_id: str
+    player_name: str
+    team_name: str
+    goals: int
+
+
+class TeamPredictionComparisonItem(BaseModel):
+    team_name: str
+    predicted_rank: int
+    actual_rank: int | None = None
+    rank_delta: int | None = None
+    abs_error: int | None = None
+    exact_match: bool = False
+
+
+class PredictionEvaluationOutput(BaseModel):
+    predicted_champion: str = ""
+    actual_champion: str = ""
+    champion_correct: bool | None = None
+    predicted_top_four: list[str] = Field(default_factory=list)
+    actual_top_four: list[str] = Field(default_factory=list)
+    top_four_hits: list[str] = Field(default_factory=list)
+    top_four_hit_count: int = 0
+    top_four_total: int = 0
+    top_four_accuracy_pct: float | None = None
+    predicted_bottom_two: list[str] = Field(default_factory=list)
+    actual_bottom_two: list[str] = Field(default_factory=list)
+    bottom_two_hits: list[str] = Field(default_factory=list)
+    bottom_two_hit_count: int = 0
+    bottom_two_total: int = 0
+    bottom_two_accuracy_pct: float | None = None
+    predicted_top_scorer: str = ""
+    actual_top_scorers: list[ActualTopScorerItem] = Field(default_factory=list)
+    top_scorer_correct: bool | None = None
+    exact_position_matches: int = 0
+    matched_team_count: int = 0
+    mean_absolute_rank_error: float | None = None
+    overall_accuracy_score: float | None = None
+    unmatched_teams: list[str] = Field(default_factory=list)
+    team_comparisons: list[TeamPredictionComparisonItem] = Field(default_factory=list)
+
+
+class StoredPredictionEvaluationItem(BaseModel):
+    id: int
+    predictor_name: str
+    prediction_type: str
+    notes: str = ""
+    created_by: str = ""
+    created_at: str = ""
+    evaluation: PredictionEvaluationOutput
+
+
+class GetSeasonPredictionsOutput(BaseModel):
+    category_key: str
+    category_label: str
+    is_ended: bool = False
+    total_fixtures: int = 0
+    played_fixtures: int = 0
+    all_fixtures_played: bool = False
+    actual_champion: str = ""
+    actual_top_four: list[str] = Field(default_factory=list)
+    actual_bottom_two: list[str] = Field(default_factory=list)
+    actual_top_scorers: list[ActualTopScorerItem] = Field(default_factory=list)
+    stored_predictions: list[StoredPredictionEvaluationItem] = Field(default_factory=list)
+    ad_hoc_evaluation: PredictionEvaluationOutput | None = None
+
+
+class GetTeamProjectionsInput(BaseModel):
+    category_key: str = Field(..., description="Tournament category key.")
+    team_name: str | None = Field(
+        default=None,
+        description="Optional team name filter. Omit to return projections for all teams in the category.",
+    )
+
+
+class TeamProjectionItem(BaseModel):
+    team_id: str
+    team_name: str
+    current_rank: int | None = None
+    current_points: int = 0
+    matches_remaining: int = 0
+    max_possible_points: int | None = None
+    mathematically_eliminated: bool = False
+    champion_probability: float | None = None
+    top2_probability: float | None = None
+    top4_probability: float | None = None
+    knockout_progress_probability: float | None = None
+    cup_winner_probability: float | None = None
+    form_badges: list[str] = Field(default_factory=list)
+    win_rate: float = 0.0
+    goals_per_match: float = 0.0
+    clean_sheets: int = 0
+    active_suspensions_count: int = 0
+
+
+class GetTeamProjectionsOutput(BaseModel):
+    category_key: str
+    category_label: str
+    mode: str
+    is_ended: bool = False
+    teams: list[TeamProjectionItem] = Field(default_factory=list)
+
+
+class GetPracticePerformanceInput(BaseModel):
+    age_group: str | None = Field(
+        default=None,
+        description="Optional age group filter: u13 (<14), u15 (<17), u21 (<23), wazae (23+), or unassigned.",
+    )
+    player_name: str | None = Field(default=None, description="Optional player name filter.")
+    category_key: str | None = Field(default=None, description="Optional tournament category key filter.")
+    limit: int = Field(default=25, ge=1, le=100, description="Max players to return.")
+
+
+class PracticeAreaOfImprovementItem(BaseModel):
+    metric: str
+    label: str
+    value: float
+    normalized_score: float
+    delta_vs_previous: float | None = None
+    reason: str
+    recommendation: str
+
+
+class PlayerPracticeSummaryItem(BaseModel):
+    player_id: str
+    player_name: str
+    team_name: str
+    position: str = ""
+    age: int | None = None
+    age_group: str
+    age_group_label: str
+    sessions_count: int = 0
+    overall_score: float | None = None
+    performance_tier: str = "Unrated"
+    trend: str = "unrated"
+    overall_delta: float | None = None
+    latest_session_date: str | None = None
+    latest_top_speed: float | None = None
+    latest_endurance: float | None = None
+    latest_passing_rate: float | None = None
+    latest_positioning: float | None = None
+    latest_defensive_ability: float | None = None
+    latest_coachability: float | None = None
+    improvements: list[str] = Field(default_factory=list)
+    declines: list[str] = Field(default_factory=list)
+    areas_of_improvement: list[PracticeAreaOfImprovementItem] = Field(default_factory=list)
+
+
+class GetPracticePerformanceOutput(BaseModel):
+    total_players: int = 0
+    assessed_players: int = 0
+    total_sessions: int = 0
+    avg_overall_score: float | None = None
+    age_group_counts: dict[str, int] = Field(default_factory=dict)
+    players: list[PlayerPracticeSummaryItem] = Field(default_factory=list)
+
+

@@ -1689,6 +1689,169 @@ class AuditLog(models.Model):
         }
 
 
+class SeasonPrediction(models.Model):
+    """
+    Stores preseason, midseason, or model-generated tournament predictions
+    so they can be audited and scored against actual standings and top scorers.
+    """
+
+    PREDICTION_TYPE_CHOICES = [
+        ("preseason", "Preseason"),
+        ("midseason", "Midseason"),
+        ("ai_model", "AI / Projection Snapshot"),
+        ("fan", "Fan / Community"),
+    ]
+
+    category = models.ForeignKey(
+        Category,
+        on_delete=models.CASCADE,
+        related_name="season_predictions",
+    )
+    predictor_name = models.CharField(max_length=128)
+    prediction_type = models.CharField(
+        max_length=32,
+        choices=PREDICTION_TYPE_CHOICES,
+        default="preseason",
+        db_index=True,
+    )
+    predicted_standings = models.JSONField(default=list, blank=True)
+    predicted_champion = models.CharField(max_length=128, blank=True, default="")
+    predicted_top_four = models.JSONField(default=list, blank=True)
+    predicted_bottom_two = models.JSONField(default=list, blank=True)
+    predicted_top_scorer = models.CharField(max_length=128, blank=True, default="")
+    notes = models.TextField(blank=True, default="")
+    created_by = models.CharField(max_length=128, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+        verbose_name = "Season Prediction"
+        verbose_name_plural = "Season Predictions"
+        indexes = [
+            models.Index(fields=["category", "-created_at"], name="season_pred_cat_time_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.predictor_name} ({self.prediction_type}) - {self.category.label}"
+
+    def to_dict(self) -> dict:
+        standings = self.predicted_standings if isinstance(self.predicted_standings, list) else []
+        top_four = self.predicted_top_four if isinstance(self.predicted_top_four, list) else []
+        bottom_two = self.predicted_bottom_two if isinstance(self.predicted_bottom_two, list) else []
+        return {
+            "id": self.id,
+            "category_key": self.category.key,
+            "category_label": self.category.label,
+            "predictor_name": self.predictor_name,
+            "prediction_type": self.prediction_type,
+            "predicted_standings": standings,
+            "predicted_champion": self.predicted_champion or (standings[0] if standings else ""),
+            "predicted_top_four": top_four or standings[:4],
+            "predicted_bottom_two": bottom_two or (standings[-2:] if len(standings) >= 2 else []),
+            "predicted_top_scorer": self.predicted_top_scorer or "",
+            "notes": self.notes or "",
+            "created_by": self.created_by or "",
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+class PracticeMeasurement(models.Model):
+    """
+    Daily admin-recorded training & practice performance measurements per player.
+    Tracks speed, endurance, passing accuracy, positioning, defensive ability, and coachability.
+    """
+
+    ATTENDANCE_CHOICES = [
+        ("present", "Present"),
+        ("late", "Late"),
+        ("light_duty", "Light Duty"),
+    ]
+
+    player = models.ForeignKey(
+        Player,
+        on_delete=models.CASCADE,
+        related_name="practice_measurements",
+    )
+    session_date = models.DateField(db_index=True)
+    session_title = models.CharField(max_length=128, blank=True, default="")
+    top_speed = models.FloatField(default=0.0, help_text="Top sprint speed in km/h")
+    endurance = models.FloatField(default=5.0, help_text="Endurance rating on a 1-10 scale")
+    passes_attempted = models.PositiveIntegerField(default=0)
+    passes_completed = models.PositiveIntegerField(default=0)
+    passing_rate = models.FloatField(default=0.0, help_text="Passing accuracy percentage (0-100)")
+    positioning = models.FloatField(default=5.0, help_text="Positioning rating on a 1-10 scale")
+    defensive_ability = models.FloatField(default=5.0, help_text="Defensive ability rating on a 1-10 scale")
+    coachability = models.FloatField(default=5.0, help_text="Coachability rating on a 1-10 scale")
+    overall_score = models.FloatField(default=0.0, help_text="Auto-calculated composite score (0-100)")
+    attendance_status = models.CharField(
+        max_length=20,
+        choices=ATTENDANCE_CHOICES,
+        default="present",
+    )
+    notes = models.TextField(blank=True, default="")
+    recorded_by = models.CharField(max_length=128, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-session_date", "-created_at", "-id"]
+        verbose_name = "Practice Measurement"
+        verbose_name_plural = "Practice Measurements"
+        indexes = [
+            models.Index(fields=["player", "-session_date"], name="practice_player_date_idx"),
+        ]
+
+    def save(self, *args, **kwargs):
+        from .practices import compute_overall_score, compute_passing_rate
+
+        if self.passes_attempted > 0:
+            if self.passes_completed > self.passes_attempted:
+                self.passes_completed = self.passes_attempted
+            self.passing_rate = compute_passing_rate(self.passes_attempted, self.passes_completed)
+        else:
+            self.passing_rate = round(max(0.0, min(100.0, float(self.passing_rate or 0.0))), 1)
+
+        self.overall_score = compute_overall_score(
+            top_speed=self.top_speed,
+            endurance=self.endurance,
+            passing_rate=self.passing_rate,
+            positioning=self.positioning,
+            defensive_ability=self.defensive_ability,
+            coachability=self.coachability,
+        )
+        super().save(*args, **kwargs)
+
+    def __str__(self):
+        return f"{self.player.name} - {self.session_date} ({self.overall_score:.1f}/100)"
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "player_pk": self.player_id,
+            "player_id": self.player.player_id,
+            "player_name": self.player.name,
+            "session_date": self.session_date.isoformat() if self.session_date else None,
+            "session_title": self.session_title or "",
+            "top_speed": round(float(self.top_speed), 2),
+            "endurance": round(float(self.endurance), 1),
+            "passes_attempted": int(self.passes_attempted),
+            "passes_completed": int(self.passes_completed),
+            "passing_rate": round(float(self.passing_rate), 1),
+            "positioning": round(float(self.positioning), 1),
+            "defensive_ability": round(float(self.defensive_ability), 1),
+            "coachability": round(float(self.coachability), 1),
+            "overall_score": round(float(self.overall_score), 1),
+            "attendance_status": self.attendance_status,
+            "notes": self.notes or "",
+            "recorded_by": self.recorded_by or "",
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
+
+
 
 
 
