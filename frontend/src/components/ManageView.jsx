@@ -1,5 +1,6 @@
 import React, { useState, useEffect } from 'react';
 import TeamBalancerView from './TeamBalancerView';
+import UltimateTeamView from './UltimateTeamView';
 import DutyRosterView from './DutyRosterView';
 import UserPermissionsPanel from './UserPermissionsPanel';
 import AuditLogsPanel from './AuditLogsPanel';
@@ -76,6 +77,7 @@ export default function ManageView({
   cmsUser = null,
   onUpdateCmsUser = null,
   initialSection = 'players',
+  onOpenPractices = null,
 }) {
   const hasPerm = (key) => {
     if (!cmsUser) return false;
@@ -86,6 +88,7 @@ export default function ManageView({
 
   const getInitialOrAllowedSection = (sec) => {
     if (sec === 'audit') return 'audit';
+    if (sec === 'ultimate_team' && cmsUser) return 'ultimate_team';
     if (sec === 'security' && (cmsUser?.is_superadmin || hasPerm('manage_users') || cmsUser?.user_type === 'admin')) return 'security';
     if (sec === 'players' && hasPerm('manage_players')) return 'players';
     if ((sec === 'balancer' || sec === 'teams') && hasPerm('manage_teams')) return sec;
@@ -917,6 +920,26 @@ export default function ManageView({
           ⚖️ Team Balancer (Excel / CSV / Google Sheet)
         </button>
         )}
+        {cmsUser && (
+        <button
+          type="button"
+          onClick={() => setAdminSection('ultimate_team')}
+          className={`manage-section-btn ${adminSection === 'ultimate_team' ? 'active' : ''}`}
+          style={{
+            flex: 1,
+            padding: '10px 14px',
+            borderRadius: '8px',
+            border: 'none',
+            background: adminSection === 'ultimate_team' ? '#FF9500' : '#1C1C1E',
+            color: adminSection === 'ultimate_team' ? '#16201B' : '#EBEBF5',
+            fontWeight: 800,
+            fontSize: '12.5px',
+            cursor: 'pointer',
+          }}
+        >
+          ⚡ Ultimate Team (Practices Auto-Builder)
+        </button>
+        )}
         {hasPerm('manage_homepage') && (
         <button
           type="button"
@@ -1364,6 +1387,15 @@ export default function ManageView({
           onApplyBalancedTeamsToCategory={onApplyBalancedTeamsToCategory}
           onCreateCategoryWithBalancedTeams={onCreateCategoryWithBalancedTeams}
           onNavigateToCompetitionView={onNavigateToCompetitionView}
+        />
+      )}
+
+      {/* SECTION 0B: ULTIMATE TEAM AUTO-BUILDER (FROM PRACTICES STATS) */}
+      {adminSection === 'ultimate_team' && (
+        <UltimateTeamView
+          categories={categories}
+          cmsUser={cmsUser}
+          onOpenPractices={onOpenPractices}
         />
       )}
 

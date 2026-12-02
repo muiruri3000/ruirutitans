@@ -63,6 +63,7 @@ from .views import (
     SeasonPredictionDetailAPIView,
     PracticeDashboardAPIView,
     PracticeMeasurementDetailAPIView,
+    UltimateTeamAPIView,
 )
 
 app_name = "tournaments"
@@ -142,6 +143,7 @@ urlpatterns = [
     path("api/admin/audit-logs/", AuditLogListAPIView.as_view(), name="api_admin_audit_logs"),
     path("api/admin/practices/", PracticeDashboardAPIView.as_view(), name="api_admin_practices"),
     path("api/admin/practices/<int:measurement_id>/", PracticeMeasurementDetailAPIView.as_view(), name="api_admin_practice_detail"),
+    path("api/admin/ultimate-team/", UltimateTeamAPIView.as_view(), name="api_admin_ultimate_team"),
 ]
 
 

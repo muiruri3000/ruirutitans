@@ -53,6 +53,7 @@ function previewScore({ sprintDistanceM, sprintTimeS, endurance, passesAttempted
 export default function PracticesView({
   categories = {},
   cmsUser = null,
+  onOpenUltimateTeam = null,
 }) {
   const categoryList = useMemo(() => Object.values(categories || {}), [categories]);
   const [ageGroup, setAgeGroup] = useState('all');
@@ -257,20 +258,39 @@ export default function PracticesView({
           </p>
         </div>
 
-        <button
-          type="button"
-          className="stat-btn"
-          onClick={() => (showForm ? setShowForm(false) : openFormForPlayer(null))}
-          style={{
-            background: showForm ? '#2C2C2E' : '#FF9500',
-            color: showForm ? '#FFFFFF' : '#16201B',
-            fontWeight: 800,
-            padding: '9px 16px',
-            fontSize: '13px',
-          }}
-        >
-          {showForm ? '✕ Close Rating Form' : '+ Record Daily Rating'}
-        </button>
+        <div style={{ display: 'flex', gap: '8px', flexWrap: 'wrap', alignItems: 'center' }}>
+          {onOpenUltimateTeam && (
+            <button
+              type="button"
+              className="stat-btn"
+              onClick={onOpenUltimateTeam}
+              style={{
+                background: 'rgba(255, 149, 0, 0.16)',
+                color: '#FF9500',
+                border: '1px solid rgba(255, 149, 0, 0.45)',
+                fontWeight: 800,
+                padding: '9px 14px',
+                fontSize: '13px',
+              }}
+            >
+              ⚡ Build Ultimate Team
+            </button>
+          )}
+          <button
+            type="button"
+            className="stat-btn"
+            onClick={() => (showForm ? setShowForm(false) : openFormForPlayer(null))}
+            style={{
+              background: showForm ? '#2C2C2E' : '#FF9500',
+              color: showForm ? '#FFFFFF' : '#16201B',
+              fontWeight: 800,
+              padding: '9px 16px',
+              fontSize: '13px',
+            }}
+          >
+            {showForm ? '✕ Close Rating Form' : '+ Record Daily Rating'}
+          </button>
+        </div>
       </div>
 
       {/* Age-Group Categorization Tabs */}

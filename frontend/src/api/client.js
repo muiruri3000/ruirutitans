@@ -1372,5 +1372,43 @@ export const api = {
       return await res.json();
     },
   },
+
+  ultimateTeam: {
+    async build({
+      ageGroup = "all",
+      formation = "4-3-3",
+      mentality = "balanced",
+      ratingBasis = "latest",
+      category = "all",
+      includeUnassessed = true,
+      excludedPks = [],
+      lockedSlots = {},
+    } = {}) {
+      const params = new URLSearchParams();
+      if (ageGroup) params.set("age_group", ageGroup);
+      if (formation) params.set("formation", formation);
+      if (mentality) params.set("mentality", mentality);
+      if (ratingBasis) params.set("rating_basis", ratingBasis);
+      if (category && category !== "all") params.set("category", category);
+      params.set("include_unassessed", includeUnassessed ? "true" : "false");
+      if (Array.isArray(excludedPks) && excludedPks.length > 0) {
+        params.set("exclude", excludedPks.join(","));
+      }
+      const lockPairs = Object.entries(lockedSlots || {})
+        .filter(([slotId, pk]) => slotId && pk)
+        .map(([slotId, pk]) => `${slotId}:${pk}`);
+      if (lockPairs.length > 0) {
+        params.set("lock", lockPairs.join(","));
+      }
+      const res = await fetch(`/api/admin/ultimate-team/?${params.toString()}`, {
+        headers: defaultHeaders(),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to build Ultimate Team: ${res.status}`);
+      }
+      return await res.json();
+    },
+  },
 };
 

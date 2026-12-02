@@ -4198,6 +4198,86 @@ class PracticeMeasurementDetailAPIView(views.APIView):
         return Response({"status": "success", "deleted_id": measurement_id}, status=status.HTTP_200_OK)
 
 
+class UltimateTeamAPIView(views.APIView):
+    """
+    Admin-only Ultimate Team auto-builder powered by Practice performance analytics.
+    GET /api/admin/ultimate-team/
+        ?age_group=all|u13|u15|u21|wazae|unassigned
+        &formation=4-3-3|4-4-2|4-2-3-1|3-5-2|5-3-2|3-4-3|2-3-1|3-2-1|2-2-2|1-2-1|2-1-1
+        &mentality=balanced|attacking|defensive|high_press|possession
+        &rating_basis=latest|average|form_weighted
+        &category=all|<category_key>
+        &include_unassessed=true|false
+        &exclude=12,34
+        &lock=ST:15,GK:4
+    """
+
+    permission_classes = [IsCMSAdmin]
+
+    def get(self, request):
+        from collections import defaultdict
+        from .ultimate_team import build_ultimate_team_for_queryset
+
+        age_group = (request.query_params.get("age_group") or "all").strip().lower()
+        formation = (request.query_params.get("formation") or "4-3-3").strip()
+        mentality = (request.query_params.get("mentality") or "balanced").strip().lower()
+        rating_basis = (request.query_params.get("rating_basis") or "latest").strip().lower()
+        category_filter = (request.query_params.get("category") or "all").strip()
+        include_unassessed_raw = (request.query_params.get("include_unassessed") or "true").strip().lower()
+        include_unassessed = include_unassessed_raw not in ("false", "0", "no")
+
+        excluded_pks: set[int] = set()
+        raw_exclude = (request.query_params.get("exclude") or "").strip()
+        if raw_exclude:
+            for part in raw_exclude.split(","):
+                part = part.strip()
+                if part.isdigit():
+                    excluded_pks.add(int(part))
+
+        locked_slots: dict[str, int] = {}
+        raw_lock = (request.query_params.get("lock") or "").strip()
+        if raw_lock:
+            for pair in raw_lock.split(","):
+                if ":" in pair:
+                    slot_id, pk_str = pair.split(":", 1)
+                    slot_id = slot_id.strip().upper()
+                    pk_str = pk_str.strip()
+                    if slot_id and pk_str.isdigit():
+                        locked_slots[slot_id] = int(pk_str)
+
+        players_qs = (
+            Player.objects.filter(is_unknown=False, is_active=True)
+            .select_related("team", "category", "team__category")
+            .order_by("name", "id")
+        )
+        if category_filter and category_filter != "all":
+            players_qs = players_qs.filter(
+                Q(category__key=category_filter) | Q(team__category__key=category_filter)
+            )
+
+        players_list = list(players_qs)
+        player_pks = [p.id for p in players_list]
+
+        measurements_by_player = defaultdict(list)
+        if player_pks:
+            for m in PracticeMeasurement.objects.filter(player_id__in=player_pks).select_related("player"):
+                measurements_by_player[m.player_id].append(m)
+
+        payload = build_ultimate_team_for_queryset(
+            players_list,
+            measurements_by_player,
+            age_group=age_group,
+            formation_key=formation,
+            mentality_key=mentality,
+            rating_basis=rating_basis,
+            include_unassessed=include_unassessed,
+            excluded_pks=excluded_pks,
+            locked_slots=locked_slots,
+        )
+        return Response(payload, status=status.HTTP_200_OK)
+
+
+
 
 
 

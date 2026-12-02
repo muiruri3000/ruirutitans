@@ -7,6 +7,7 @@ import CupProgressionView from './components/CupProgressionView';
 import StatsView from './components/StatsView';
 import PredictionsView from './components/PredictionsView';
 import PracticesView from './components/PracticesView';
+import UltimateTeamView from './components/UltimateTeamView';
 import ManageView from './components/ManageView';
 import TeamBalancerView from './components/TeamBalancerView';
 import VotingView from './components/VotingView';
@@ -3401,6 +3402,7 @@ export default function App() {
     { key: 'predictions', label: '🎯 Predictions' },
     { key: 'transfers', label: '🔄 Transfers' },
     ...(isAdmin ? [{ key: 'practices', label: '🏃 Practices' }] : []),
+    ...(isAdmin ? [{ key: 'ultimate_team', label: '⚡ Ultimate Team' }] : []),
     ...(isAdmin || canManageTeams ? [{ key: 'balancer', label: '⚖️ Team Balancer' }] : []),
     ...(isAdmin || canManageTactics ? [{ key: 'tactics', label: '📋 Tactics' }] : []),
     ...(playerUser
@@ -4748,7 +4750,21 @@ export default function App() {
           <PracticesView
             categories={data.categories}
             cmsUser={cmsUser}
+            onOpenUltimateTeam={() => setCurrentView('ultimate_team')}
           />
+        )}
+
+        {/* =========================================================
+            6A-1D. ADMIN ULTIMATE TEAM AUTO-BUILDER
+           ========================================================= */}
+        {currentView === 'ultimate_team' && cmsUser && (
+          <section style={{ maxWidth: '1240px', margin: '0 auto', padding: '16px' }}>
+            <UltimateTeamView
+              categories={data.categories}
+              cmsUser={cmsUser}
+              onOpenPractices={() => setCurrentView('practices')}
+            />
+          </section>
         )}
 
         {/* =========================================================
@@ -5091,6 +5107,7 @@ export default function App() {
               onOpenEditCategory={() => setEditingCategoryKey(activeCategoryKey)}
               onSelectTeam={handleOpenTeamDetails}
               initialSection={manageSection}
+              onOpenPractices={() => setCurrentView('practices')}
             />
           ) : (
             <div

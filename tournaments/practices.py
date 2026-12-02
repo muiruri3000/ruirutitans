@@ -284,11 +284,16 @@ def build_player_practice_analytics(
                 )
 
     eff_cat = player.effective_category
+    raw_pref = getattr(player, "preferred_positions", None)
+    preferred_positions = [str(p).strip().upper() for p in raw_pref if str(p).strip()] if isinstance(raw_pref, list) else []
+    active_foot = str(getattr(player, "active_foot", "") or "right").strip().lower()
     return {
         "player_pk": player.id,
         "player_id": player.player_id,
         "name": player.name,
         "position": player.position or "",
+        "preferred_positions": preferred_positions,
+        "active_foot": active_foot,
         "jersey_number": player.jersey_number,
         "team_id": player.team.team_id if player.team else None,
         "team_name": player.team.name if player.team else "Free Agent",

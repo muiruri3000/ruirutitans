@@ -62,6 +62,7 @@ export default function TopNav({
     { key: 'archives', label: '🏛️ Archives' },
     ...(canAccessBalancer ? [{ key: 'balancer', label: '⚖️ Balancer' }] : []),
     ...(isAdmin ? [{ key: 'practices', label: '🏃 Practices' }] : []),
+    ...(isAdmin ? [{ key: 'ultimate_team', label: '⚡ Ultimate Team' }] : []),
   ];
 
   return (
