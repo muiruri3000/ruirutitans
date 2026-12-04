@@ -49,13 +49,42 @@ A full-stack sports championship management platform for **Ruiru Titans Football
 
 ## 📚 Documentation Index
 
-Comprehensive technical documentation is organized in the [`docs/`](file:///home/marie/Desktop/ruirutitans/docs/) directory:
+Comprehensive documentation is organized in the [`docs/`](docs/) directory:
 
-- [**System Architecture (`docs/ARCHITECTURE.md`)**](file:///home/marie/Desktop/ruirutitans/docs/ARCHITECTURE.md): Component diagrams, Django ORM entity relationships, dual-auth security model, and backup engine.
-- [**REST API Specification (`docs/API.md`)**](file:///home/marie/Desktop/ruirutitans/docs/API.md): Endpoints for authentication, tournament state, match events, duty roster, visitor reactions, player usernames, and CSV/PDF exports.
-- [**Frontend Design System (`docs/FRONTEND.md`)**](file:///home/marie/Desktop/ruirutitans/docs/FRONTEND.md): React 18 SPA architecture, Apple HIG color palette, view modules, light/dark mode switch, and Vite build pipeline.
-- [**Deployment & Operations (`docs/DEPLOYMENT.md`)**](file:///home/marie/Desktop/ruirutitans/docs/DEPLOYMENT.md): Docker configurations, Kubernetes (K3s) manifests, persistent storage, Traefik ingress, and backup restoration procedures.
-- [**Kubernetes Guide (`k8s/README.md`)**](file:///home/marie/Desktop/ruirutitans/k8s/README.md): Step-by-step setup for cluster provisioning and secret management.
+- [**User Guide (`docs/USER_GUIDE.md`)**](docs/USER_GUIDE.md): End-user guide covering public views, player portal, matchday operations, practices, Ultimate Team, and AI Assistant usage.
+- [**Technical Documentation (`docs/TECHNICAL_DOCUMENTATION.md`)**](docs/TECHNICAL_DOCUMENTATION.md): Full-stack engineering reference covering Django models, REST APIs, AI Assistant & MCP server (20+ tools), React 18 SPA, and testing.
+- [**System Architecture (`docs/ARCHITECTURE.md`)**](docs/ARCHITECTURE.md): Component diagrams, Django ORM entity relationships, dual-auth security model, and backup engine.
+- [**REST API Specification (`docs/API.md`)**](docs/API.md): Endpoints for authentication, tournament state, match events, duty roster, visitor reactions, player usernames, and CSV/PDF exports.
+- [**Frontend Design System (`docs/FRONTEND.md`)**](docs/FRONTEND.md): React 18 SPA architecture, Apple HIG color palette, view modules, light/dark mode switch, and Vite build pipeline.
+- [**Deployment & Operations (`docs/DEPLOYMENT.md`)**](docs/DEPLOYMENT.md): Docker configurations, Kubernetes (K3s) manifests, persistent storage, Traefik ingress, and backup restoration procedures.
+- [**Kubernetes Guide (`k8s/README.md`)**](k8s/README.md): Step-by-step setup for cluster provisioning and secret management.
+
+---
+
+## 🤖 AI Assistant Showcase
+
+The integrated **AI Assistant** answers natural-language queries grounded in live club data via the Ruiru Titans MCP server (`20+` tournament, standings, practice, and governance tools).
+
+| | |
+| :---: | :---: |
+| **League Standings & Golden Boot Race**<br>*"Give me the current league standings summary and the top 5 contenders in the Golden Boot race."*<br>![AI Standings](docs/assets/screenshots/01-ai-standings.png) | **Practice Performance & Ultimate Team Ratings**<br>*"Summarize the latest practice performance assessments and highlight the top-rated Ultimate Team players."*<br>![AI Practices](docs/assets/screenshots/02-ai-practices.png) |
+| **Head-to-Head Tactical Comparison**<br>*"Compare the head-to-head record and recent 5-match form between Titans Alpha and Ruiru Warriors."*<br>![AI H2H](docs/assets/screenshots/03-ai-h2h.png) | **Matchday Duty Roster & Disciplinary Check**<br>*"Who is assigned to matchday duties this weekend, and are there any active player bans or pending transfers?"*<br>![AI Duty Roster](docs/assets/screenshots/04-ai-duty-roster.png) |
+
+---
+
+## 📸 Platform Screenshots
+
+| | |
+| :---: | :---: |
+| **Club Home**<br>![Club Home](docs/assets/screenshots/05-club-home.png) | **League Table & Standings**<br>![League Table](docs/assets/screenshots/06-league-table.png) |
+| **Fixtures & Results**<br>![Fixtures](docs/assets/screenshots/07-fixtures.png) | **Player Stats & Leaderboards**<br>![Stats](docs/assets/screenshots/08-stats.png) |
+
+<details>
+<summary>Ultimate Team view</summary>
+
+![Ultimate Team](docs/assets/screenshots/09-ultimate-team.png)
+
+</details>
 
 ---
 
