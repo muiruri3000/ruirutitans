@@ -1,33 +1,35 @@
-import React, { useState, useEffect, useRef, useMemo } from 'react';
+import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import TopNav from './components/TopNav';
 import ClubHomeView from './components/ClubHomeView';
 import TableView from './components/TableView';
 import FixturesView, { compareFixturesByDate, getFixtureDateSortValue } from './components/FixturesView';
-import CupProgressionView from './components/CupProgressionView';
-import StatsView from './components/StatsView';
-import PredictionsView from './components/PredictionsView';
-import PracticesView from './components/PracticesView';
-import UltimateTeamView from './components/UltimateTeamView';
-import ManageView from './components/ManageView';
-import TeamBalancerView from './components/TeamBalancerView';
-import VotingView from './components/VotingView';
-import H2HModal from './components/H2HModal';
-import AuthModal from './components/AuthModal';
-import TeamDetailModal from './components/TeamDetailModal';
-import EditCategoryModal from './components/EditCategoryModal';
-import PlayerDashboardView from './components/PlayerDashboardView';
-import HighlightsView from './components/HighlightsView';
-import ArchivesView from './components/ArchivesView';
-import MatchReportModal from './components/MatchReportModal';
-import AIWeeklyReportModal from './components/AIWeeklyReportModal';
-import TacticsView from './components/TacticsView';
-import DutyRosterView from './components/DutyRosterView';
-import TransfersView from './components/TransfersView';
-import AIChatView from './components/ai/AIChatView';
 import ThemeFloatingToggle from './components/ThemeFloatingToggle';
 import { openCategoryFixturesResultsPDF } from './utils/pdfExport';
 import { api, sanitizeExMilitaryFixtures } from './api/client';
 import { DEFAULT_TITANS_STATE, CORE_FIVE_TEAMS } from './data/defaultState';
+
+// Lazy-loaded heavy views & modals to keep initial bundle lean
+const CupProgressionView = lazy(() => import('./components/CupProgressionView'));
+const StatsView = lazy(() => import('./components/StatsView'));
+const PredictionsView = lazy(() => import('./components/PredictionsView'));
+const PracticesView = lazy(() => import('./components/PracticesView'));
+const UltimateTeamView = lazy(() => import('./components/UltimateTeamView'));
+const ManageView = lazy(() => import('./components/ManageView'));
+const TeamBalancerView = lazy(() => import('./components/TeamBalancerView'));
+const VotingView = lazy(() => import('./components/VotingView'));
+const H2HModal = lazy(() => import('./components/H2HModal'));
+const AuthModal = lazy(() => import('./components/AuthModal'));
+const TeamDetailModal = lazy(() => import('./components/TeamDetailModal'));
+const EditCategoryModal = lazy(() => import('./components/EditCategoryModal'));
+const PlayerDashboardView = lazy(() => import('./components/PlayerDashboardView'));
+const HighlightsView = lazy(() => import('./components/HighlightsView'));
+const ArchivesView = lazy(() => import('./components/ArchivesView'));
+const MatchReportModal = lazy(() => import('./components/MatchReportModal'));
+const AIWeeklyReportModal = lazy(() => import('./components/AIWeeklyReportModal'));
+const TacticsView = lazy(() => import('./components/TacticsView'));
+const DutyRosterView = lazy(() => import('./components/DutyRosterView'));
+const TransfersView = lazy(() => import('./components/TransfersView'));
+const AIChatView = lazy(() => import('./components/ai/AIChatView'));
 
 const PALETTE = [
   '#B23A2E', '#FF9500', '#2E5A8F', '#3F7A4E', '#7A3F8F', '#FF9500',
@@ -3490,6 +3492,7 @@ export default function App() {
       )}
 
       {/* Main Content Container */}
+      <Suspense fallback={<div style={{ padding: '48px 16px', textAlign: 'center', opacity: 0.75, fontWeight: 600 }}>Loading view...</div>}>
       <main
         style={{
           maxWidth: isDedicatedTacticsMode ? '100%' : '1180px',
@@ -5315,6 +5318,7 @@ export default function App() {
           onClose={() => setAppShowAIReport(false)}
         />
       )}
+      </Suspense>
 
       {/* Floating Appearance Toggle Switch (Dark Mode default <-> Light Mode) */}
       <ThemeFloatingToggle theme={theme} onToggle={handleToggleTheme} />

@@ -14,6 +14,7 @@ export default defineConfig({
         chunkFileNames: 'js/[name].js',
         manualChunks: {
           vendor: ['react', 'react-dom'],
+          icons: ['lucide-react'],
         },
         assetFileNames: (assetInfo) => {
           if (assetInfo.name && assetInfo.name.endsWith('.css')) {
