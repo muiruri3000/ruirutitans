@@ -807,7 +807,12 @@ export default function ClubHomeView({
     // Merge upcoming FriendlyFixture records (external -> 'friendly', internal -> 'internal')
     (dbFriendlies || []).forEach((fr) => {
       const catKey = fr.match_type === 'internal' ? 'internal' : 'friendly';
-      const dateStr = fr.kickoff_time ? `${fr.match_date} · ${fr.kickoff_time}` : (fr.match_date || 'Upcoming');
+      const parts = String(fr.match_date || '').split('-').map(Number);
+      const dayLabel =
+        parts.length === 3 && !parts.some(Number.isNaN)
+          ? new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString('en-US', { weekday: 'short' })
+          : fr.match_date || 'Upcoming';
+      const dateStr = fr.kickoff_time ? `${dayLabel} · ${fr.kickoff_time}` : dayLabel;
       list.push({
         id: `FR-${fr.id}`,
         friendlyId: fr.id,

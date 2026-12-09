@@ -33,9 +33,9 @@ function getTodayIso() {
 function formatDateNice(iso) {
   if (!iso) return 'TBD';
   const parts = iso.split('-').map(Number);
-  if (parts.length !== 3) return iso;
+  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
   const dt = new Date(parts[0], parts[1] - 1, parts[2]);
-  return dt.toLocaleDateString('en-US', { weekday: 'short', month: 'short', day: 'numeric', year: 'numeric' });
+  return dt.toLocaleDateString('en-US', { weekday: 'short' });
 }
 
 export default function FriendliesView({

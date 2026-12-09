@@ -4577,7 +4577,14 @@ export default function App() {
                                 VS
                               </span>
                               <div style={{ fontSize: '9.5px', color: '#FF9500', marginTop: '2px', fontWeight: 600 }}>
-                                {fr.match_date}{fr.kickoff_time ? ` · ${fr.kickoff_time}` : ''}
+                                {(() => {
+                                  const parts = String(fr.match_date || '').split('-').map(Number);
+                                  const dayLabel =
+                                    parts.length === 3 && !parts.some(Number.isNaN)
+                                      ? new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString('en-US', { weekday: 'short' })
+                                      : fr.match_date || 'TBD';
+                                  return `${dayLabel}${fr.kickoff_time ? ` · ${fr.kickoff_time}` : ''}`;
+                                })()}
                               </div>
                             </div>
                             <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '7px', textAlign: 'right' }}>
