@@ -495,6 +495,29 @@ export default function App() {
   const [appReportFixture, setAppReportFixture] = useState(null);
   const [appShowAIReport, setAppShowAIReport] = useState(false);
 
+  // Upcoming Friendly Fixtures (displayed under Championship page)
+  const [upcomingFriendlies, setUpcomingFriendlies] = useState([]);
+
+  useEffect(() => {
+    let cancelled = false;
+    async function fetchUpcomingFriendlies() {
+      try {
+        const res = await api.friendlies.list({ status: 'upcoming' });
+        if (!cancelled) {
+          setUpcomingFriendlies(Array.isArray(res.fixtures) ? res.fixtures : []);
+        }
+      } catch {
+        // Keep resilient if endpoint unavailable
+      }
+    }
+    if (currentView === 'championship' || currentView === 'home') {
+      fetchUpcomingFriendlies();
+    }
+    return () => {
+      cancelled = true;
+    };
+  }, [currentView]);
+
   const syncTimerRef = useRef(null);
   const pendingSyncRef = useRef(null);
 
@@ -4459,6 +4482,115 @@ export default function App() {
                         </div>
                       );
                     })}
+                  </div>
+                </div>
+
+                {/* Upcoming Friendly Fixtures Card */}
+                <div style={{ background: '#121212', border: '1px solid rgba(90, 200, 250, 0.22)', borderRadius: '14px', padding: '16px' }}>
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: '12px', gap: '8px' }}>
+                    <div>
+                      <span style={{ fontSize: '12px', fontWeight: 800, color: '#5AC8FA', letterSpacing: '0.06em', textTransform: 'uppercase' }}>
+                        🤝 Upcoming Friendly Fixtures
+                      </span>
+                      <div style={{ fontSize: '11px', color: '#8E8E93' }}>
+                        Scheduled external &amp; internal club friendlies
+                      </div>
+                    </div>
+                    <button
+                      type="button"
+                      className="btn-pill-action"
+                      onClick={() => setCurrentView('friendlies')}
+                    >
+                      All {upcomingFriendlies.length} Upcoming →
+                    </button>
+                  </div>
+
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: '8px' }}>
+                    {upcomingFriendlies.length === 0 ? (
+                      <div
+                        style={{
+                          padding: '16px 12px',
+                          textAlign: 'center',
+                          color: '#8E8E93',
+                          fontSize: '12px',
+                          border: '1px dashed rgba(255, 255, 255, 0.1)',
+                          borderRadius: '10px',
+                        }}
+                      >
+                        No upcoming friendly fixtures scheduled.
+                      </div>
+                    ) : (
+                      upcomingFriendlies.slice(0, 5).map((fr) => (
+                        <div
+                          key={fr.id}
+                          onClick={() => setCurrentView('friendlies')}
+                          style={{
+                            background: '#121212',
+                            border: '1px dashed rgba(90, 200, 250, 0.22)',
+                            borderRadius: '10px',
+                            padding: '10px 12px',
+                            display: 'flex',
+                            flexDirection: 'column',
+                            gap: '6px',
+                            cursor: 'pointer',
+                            transition: 'all 0.15s ease',
+                          }}
+                          title="Click to open Friendly Fixtures"
+                        >
+                          <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                            <span
+                              style={{
+                                fontSize: '9.5px',
+                                fontWeight: 800,
+                                padding: '2px 7px',
+                                borderRadius: '999px',
+                                background: fr.match_type === 'internal' ? 'rgba(255, 149, 0, 0.16)' : 'rgba(90, 200, 250, 0.16)',
+                                color: fr.match_type === 'internal' ? '#FF9500' : '#5AC8FA',
+                              }}
+                            >
+                              {fr.match_type === 'internal' ? '🏟️ INTERNAL' : '🌍 EXTERNAL'}
+                              {fr.age_group && fr.age_group !== 'all' ? ` · ${fr.age_group_label}` : ''}
+                            </span>
+                            <span style={{ fontSize: '10px', color: '#8E8E93', fontWeight: 600 }}>
+                              📍 {fr.venue || 'Thoome Pri.'}
+                            </span>
+                          </div>
+                          <div style={{ display: 'flex', alignItems: 'center', justifyContent: 'space-between', gap: '8px' }}>
+                            <div style={{ flex: 1, display: 'flex', alignItems: 'center', gap: '7px' }}>
+                              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#5AC8FA', flexShrink: 0 }} />
+                              <span style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-primary)' }}>
+                                {fr.home_team_name}
+                              </span>
+                            </div>
+                            <div style={{ textAlign: 'center' }}>
+                              <span
+                                className="scoreboard"
+                                style={{
+                                  fontSize: '15px',
+                                  color: '#5AC8FA',
+                                  background: '#121212',
+                                  padding: '2px 9px',
+                                  borderRadius: '6px',
+                                  border: '1px solid rgba(90, 200, 250, 0.25)',
+                                  display: 'inline-block',
+                                }}
+                              >
+                                VS
+                              </span>
+                              <div style={{ fontSize: '9.5px', color: '#FF9500', marginTop: '2px', fontWeight: 600 }}>
+                                {fr.match_date}{fr.kickoff_time ? ` · ${fr.kickoff_time}` : ''}
+                              </div>
+                            </div>
+                            <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '7px', textAlign: 'right' }}>
+                              <span style={{ fontWeight: 700, fontSize: '13px', color: 'var(--text-primary)' }}>
+                                {fr.away_team_name}
+                              </span>
+                              <span style={{ width: '8px', height: '8px', borderRadius: '50%', background: '#FF9500', flexShrink: 0 }} />
+                            </div>
+                          </div>
+                        </div>
+                      ))
+                    )}
                   </div>
                 </div>
               </div>
