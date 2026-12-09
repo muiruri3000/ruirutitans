@@ -84,8 +84,17 @@ export default function FriendliesView({
   const [formNotes, setFormNotes] = useState('');
   const [saving, setSaving] = useState(false);
 
-  // Inline Match Result / Event Editor state
+  // Inline Match Editor (supports both full fixture edit & match result/events) + Quick Move Date
   const [editingId, setEditingId] = useState(null);
+  const [editMode, setEditMode] = useState('result'); // 'details' | 'result'
+  const [editMatchType, setEditMatchType] = useState('external');
+  const [editTitle, setEditTitle] = useState('');
+  const [editHomeName, setEditHomeName] = useState('');
+  const [editAwayName, setEditAwayName] = useState('');
+  const [editMatchDate, setEditMatchDate] = useState('');
+  const [editKickoff, setEditKickoff] = useState('');
+  const [editVenue, setEditVenue] = useState('');
+  const [editReferee, setEditReferee] = useState('');
   const [editHomeScore, setEditHomeScore] = useState('0');
   const [editAwayScore, setEditAwayScore] = useState('0');
   const [editStatus, setEditStatus] = useState('completed');
@@ -96,6 +105,13 @@ export default function FriendliesView({
   const [newEvPlayer, setNewEvPlayer] = useState('');
   const [newEvMinute, setNewEvMinute] = useState('');
   const [savingEdit, setSavingEdit] = useState(false);
+
+  // Quick Move Date state
+  const [movingDateId, setMovingDateId] = useState(null);
+  const [moveDateVal, setMoveDateVal] = useState('');
+  const [moveTimeVal, setMoveTimeVal] = useState('');
+  const [moveVenueVal, setMoveVenueVal] = useState('');
+  const [savingMove, setSavingMove] = useState(false);
 
   const loadFriendlies = useCallback(async () => {
     setLoading(true);
@@ -195,17 +211,61 @@ export default function FriendliesView({
     }
   };
 
-  const openMatchEditor = (f) => {
+  const openMatchEditor = (f, mode = 'result') => {
     setError('');
     setSuccessMsg('');
+    setMovingDateId(null);
     setEditingId(f.id);
+    setEditMode(mode);
+    setEditMatchType(f.match_type || 'external');
+    setEditTitle(f.title || '');
+    setEditHomeName(f.home_team_name || '');
+    setEditAwayName(f.away_team_name || '');
+    setEditMatchDate(f.match_date || getTodayIso());
+    setEditKickoff(f.kickoff_time || '');
+    setEditVenue(f.venue || 'Thoome Pri.');
+    setEditReferee(f.referee || '');
     setEditHomeScore(String(f.home_score ?? 0));
     setEditAwayScore(String(f.away_score ?? 0));
-    setEditStatus(f.status === 'upcoming' ? 'completed' : f.status);
+    setEditStatus(mode === 'result' && f.status === 'upcoming' ? 'completed' : (f.status || 'upcoming'));
     setEditNotes(f.notes || '');
     setEditEvents(Array.isArray(f.events) ? f.events : []);
     setNewEvPlayer('');
     setNewEvMinute('');
+  };
+
+  const openMoveDate = (f) => {
+    setError('');
+    setSuccessMsg('');
+    setEditingId(null);
+    setMovingDateId(f.id);
+    setMoveDateVal(f.match_date || getTodayIso());
+    setMoveTimeVal(f.kickoff_time || '15:00');
+    setMoveVenueVal(f.venue || 'Thoome Pri.');
+  };
+
+  const handleSaveMoveDate = async (fixtureId) => {
+    if (!moveDateVal) {
+      setError('Please pick a valid date.');
+      return;
+    }
+    setSavingMove(true);
+    setError('');
+    setSuccessMsg('');
+    try {
+      await api.friendlies.update(fixtureId, {
+        match_date: moveDateVal,
+        kickoff_time: moveTimeVal.trim(),
+        venue: moveVenueVal.trim() || 'Thoome Pri.',
+      });
+      setSuccessMsg(`Moved fixture to ${formatDateNice(moveDateVal)}${moveTimeVal.trim() ? ` · ${moveTimeVal.trim()}` : ''}.`);
+      setMovingDateId(null);
+      await loadFriendlies();
+    } catch (err) {
+      setError(err.message || 'Failed to move friendly date.');
+    } finally {
+      setSavingMove(false);
+    }
   };
 
   const handleAddEvent = () => {
@@ -235,18 +295,30 @@ export default function FriendliesView({
   };
 
   const handleSaveMatchUpdate = async (fixtureId) => {
+    if (!editHomeName.trim() || !editAwayName.trim()) {
+      setError('Both Home and Away team names are required.');
+      return;
+    }
     setSavingEdit(true);
     setError('');
     setSuccessMsg('');
     try {
       await api.friendlies.update(fixtureId, {
+        match_type: editMatchType,
+        title: editTitle.trim() || 'Club Friendly',
+        home_team_name: editHomeName.trim(),
+        away_team_name: editAwayName.trim(),
+        match_date: editMatchDate || undefined,
+        kickoff_time: editKickoff.trim(),
+        venue: editVenue.trim() || 'Thoome Pri.',
+        referee: editReferee.trim(),
         home_score: parseInt(editHomeScore, 10) || 0,
         away_score: parseInt(editAwayScore, 10) || 0,
         status: editStatus,
         events: editEvents,
         notes: editNotes.trim(),
       });
-      setSuccessMsg('Friendly match result & events saved.');
+      setSuccessMsg('Friendly fixture updated.');
       setEditingId(null);
       await loadFriendlies();
     } catch (err) {
@@ -649,10 +721,42 @@ export default function FriendliesView({
                       <>
                         <button
                           type="button"
-                          onClick={() => (isEditing ? setEditingId(null) : openMatchEditor(f))}
+                          onClick={() => (movingDateId === f.id ? setMovingDateId(null) : openMoveDate(f))}
                           style={{
-                            background: isEditing ? '#2C2C2E' : 'rgba(255,149,0,0.16)',
-                            color: isEditing ? '#FFFFFF' : '#FF9500',
+                            background: movingDateId === f.id ? '#2C2C2E' : 'rgba(90,200,250,0.14)',
+                            color: movingDateId === f.id ? '#FFFFFF' : '#5AC8FA',
+                            border: '1px solid rgba(90,200,250,0.4)',
+                            borderRadius: '7px',
+                            padding: '4px 9px',
+                            fontSize: '11.5px',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {movingDateId === f.id ? 'Cancel Move' : '📅 Move Date'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => (isEditing && editMode === 'details' ? setEditingId(null) : openMatchEditor(f, 'details'))}
+                          style={{
+                            background: isEditing && editMode === 'details' ? '#2C2C2E' : 'rgba(255,255,255,0.08)',
+                            color: '#FFFFFF',
+                            border: '1px solid rgba(255,255,255,0.2)',
+                            borderRadius: '7px',
+                            padding: '4px 9px',
+                            fontSize: '11.5px',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          {isEditing && editMode === 'details' ? 'Close' : '✎ Edit'}
+                        </button>
+                        <button
+                          type="button"
+                          onClick={() => (isEditing && editMode === 'result' ? setEditingId(null) : openMatchEditor(f, 'result'))}
+                          style={{
+                            background: isEditing && editMode === 'result' ? '#2C2C2E' : 'rgba(255,149,0,0.16)',
+                            color: isEditing && editMode === 'result' ? '#FFFFFF' : '#FF9500',
                             border: '1px solid rgba(255,149,0,0.4)',
                             borderRadius: '7px',
                             padding: '4px 10px',
@@ -661,7 +765,7 @@ export default function FriendliesView({
                             cursor: 'pointer',
                           }}
                         >
-                          {isEditing ? 'Close Editor' : f.status === 'completed' ? '✎ Edit Result' : '⚽ Record Result'}
+                          {isEditing && editMode === 'result' ? 'Close' : f.status === 'completed' ? '⚽ Score' : '⚽ Result'}
                         </button>
                         <button
                           type="button"
@@ -763,7 +867,66 @@ export default function FriendliesView({
                   </div>
                 )}
 
-                {/* Admin Inline Match Result & Event Editor */}
+                {/* Quick Move Date Bar (Admin) */}
+                {isAdmin && movingDateId === f.id && (
+                  <div
+                    style={{
+                      background: '#111113',
+                      border: '1px solid rgba(90,200,250,0.35)',
+                      borderRadius: '10px',
+                      padding: '12px',
+                      display: 'grid',
+                      gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))',
+                      gap: '10px',
+                      alignItems: 'end',
+                    }}
+                  >
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#5AC8FA', fontWeight: 700, marginBottom: '3px' }}>
+                        New Match Date ({formatDateNice(moveDateVal)})
+                      </label>
+                      <input
+                        type="date"
+                        className="form-input"
+                        value={moveDateVal}
+                        onChange={(e) => setMoveDateVal(e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Kickoff Time</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={moveTimeVal}
+                        onChange={(e) => setMoveTimeVal(e.target.value)}
+                        placeholder="15:00"
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Venue</label>
+                      <input
+                        type="text"
+                        className="form-input"
+                        value={moveVenueVal}
+                        onChange={(e) => setMoveVenueVal(e.target.value)}
+                        placeholder="Thoome Pri."
+                      />
+                    </div>
+                    <div style={{ display: 'flex', gap: '6px' }}>
+                      <button
+                        type="button"
+                        disabled={savingMove}
+                        onClick={() => handleSaveMoveDate(f.id)}
+                        className="stat-btn"
+                        style={{ flex: 1, background: '#5AC8FA', color: '#16201B', fontWeight: 900, padding: '8px 12px', fontSize: '12px' }}
+                      >
+                        {savingMove ? 'Moving…' : 'Save New Date'}
+                      </button>
+                    </div>
+                  </div>
+                )}
+
+                {/* Admin Inline Match Details / Result & Event Editor */}
                 {isAdmin && isEditing && (
                   <div
                     style={{
@@ -774,10 +937,87 @@ export default function FriendliesView({
                       gap: '12px',
                     }}
                   >
+                    {/* Fixture Details Fields */}
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(170px, 1fr))', gap: '10px' }}>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Match Type</label>
+                        <select className="form-input" value={editMatchType} onChange={(e) => setEditMatchType(e.target.value)}>
+                          <option value="external">External Opponent</option>
+                          <option value="internal">Internal Club</option>
+                        </select>
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Home Team *</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={editHomeName}
+                          onChange={(e) => setEditHomeName(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Away Team *</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={editAwayName}
+                          onChange={(e) => setEditAwayName(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Match Title</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={editTitle}
+                          onChange={(e) => setEditTitle(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>
+                          Date ({formatDateNice(editMatchDate)})
+                        </label>
+                        <input
+                          type="date"
+                          className="form-input"
+                          value={editMatchDate}
+                          onChange={(e) => setEditMatchDate(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Kickoff Time</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={editKickoff}
+                          onChange={(e) => setEditKickoff(e.target.value)}
+                          placeholder="15:00"
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Venue</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={editVenue}
+                          onChange={(e) => setEditVenue(e.target.value)}
+                        />
+                      </div>
+                      <div>
+                        <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Referee</label>
+                        <input
+                          type="text"
+                          className="form-input"
+                          value={editReferee}
+                          onChange={(e) => setEditReferee(e.target.value)}
+                        />
+                      </div>
+                    </div>
+
                     <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(150px, 1fr))', gap: '10px' }}>
                       <div>
                         <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>
-                          {f.home_team_name} Score
+                          {editHomeName || f.home_team_name} Score
                         </label>
                         <input
                           type="number"
@@ -921,7 +1161,7 @@ export default function FriendliesView({
                         className="stat-btn"
                         style={{ background: '#30D158', color: '#16201B', fontWeight: 800, padding: '7px 16px' }}
                       >
-                        {savingEdit ? 'Saving…' : 'Save Result & Events'}
+                        {savingEdit ? 'Saving…' : 'Save Changes'}
                       </button>
                     </div>
                   </div>
