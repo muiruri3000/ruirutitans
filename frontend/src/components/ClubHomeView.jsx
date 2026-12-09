@@ -812,7 +812,7 @@ export default function ClubHomeView({
         id: `FR-${fr.id}`,
         friendlyId: fr.id,
         category: catKey,
-        title: `${fr.title || 'Club Friendly'}${fr.age_group && fr.age_group !== 'all' ? ` · ${fr.age_group_label}` : ''}`,
+        title: fr.title || 'Club Friendly',
         home: fr.home_team_name,
         away: fr.away_team_name,
         homeTeamId: fr.home_team_id || undefined,

@@ -4549,7 +4549,6 @@ export default function App() {
                               }}
                             >
                               {fr.match_type === 'internal' ? '🏟️ INTERNAL' : '🌍 EXTERNAL'}
-                              {fr.age_group && fr.age_group !== 'all' ? ` · ${fr.age_group_label}` : ''}
                             </span>
                             <span style={{ fontSize: '10px', color: '#8E8E93', fontWeight: 600 }}>
                               📍 {fr.venue || 'Thoome Pri.'}

@@ -628,18 +628,6 @@ export default function FriendliesView({
                     >
                       {f.match_type === 'external' ? '🌍 EXTERNAL' : '🏟️ INTERNAL'}
                     </span>
-                    <span
-                      style={{
-                        fontSize: '10.5px',
-                        fontWeight: 800,
-                        padding: '2px 8px',
-                        borderRadius: '999px',
-                        background: 'rgba(255,255,255,0.08)',
-                        color: '#E5E5EA',
-                      }}
-                    >
-                      {f.age_group_label}
-                    </span>
                     <span style={{ fontSize: '12px', color: '#AEAEB2', fontWeight: 700 }}>{f.title}</span>
                   </div>
 
