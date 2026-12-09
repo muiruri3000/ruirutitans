@@ -13,6 +13,7 @@ const CupProgressionView = lazy(() => import('./components/CupProgressionView'))
 const StatsView = lazy(() => import('./components/StatsView'));
 const PredictionsView = lazy(() => import('./components/PredictionsView'));
 const PracticesView = lazy(() => import('./components/PracticesView'));
+const FriendliesView = lazy(() => import('./components/FriendliesView'));
 const UltimateTeamView = lazy(() => import('./components/UltimateTeamView'));
 const ManageView = lazy(() => import('./components/ManageView'));
 const TeamBalancerView = lazy(() => import('./components/TeamBalancerView'));
@@ -3396,6 +3397,7 @@ export default function App() {
     { key: 'championship', label: '🏆 Championship' },
     { key: 'table', label: '📊 League Table' },
     { key: 'fixtures', label: '⚽ Results & Fixtures' },
+    { key: 'friendlies', label: '🤝 Friendlies' },
     { key: 'cup', label: '🏆 Cup Progression' },
     { key: 'highlights', label: '🎥 Highlights' },
     { key: 'archives', label: '🏛️ Archives' },
@@ -4130,8 +4132,10 @@ export default function App() {
             cmsUser={cmsUser}
             playerUser={playerUser}
             onNavigateChampionship={() => setCurrentView('championship')}
+            onNavigateFriendlies={() => setCurrentView('friendlies')}
             onNavigateHighlights={() => setCurrentView('highlights')}
             onNavigateArchives={() => setCurrentView('archives')}
+            onUpdateHomepage={handleUpdateHomepage}
             onNavigateManageHomepage={() => {
               setManageSection('homepage');
               if (cmsUser) {
@@ -4768,6 +4772,16 @@ export default function App() {
               onOpenPractices={() => setCurrentView('practices')}
             />
           </section>
+        )}
+
+        {/* =========================================================
+            6A-1E. FRIENDLY FIXTURES & RESULTS
+           ========================================================= */}
+        {currentView === 'friendlies' && (
+          <FriendliesView
+            categories={data.categories}
+            cmsUser={cmsUser}
+          />
         )}
 
         {/* =========================================================

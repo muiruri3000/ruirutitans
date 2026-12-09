@@ -50,6 +50,7 @@ export default function TopNav({
     { key: 'championship', label: '🏆 Championship' },
     { key: 'table', label: '📊 Table' },
     { key: 'fixtures', label: '⚽ Fixtures & Results' },
+    { key: 'friendlies', label: '🤝 Friendlies' },
     { key: 'duty', label: '🧹 Duty Roster' },
     { key: 'cup', label: '🏆 Cup' },
     ...(canAccessTactics ? [{ key: 'tactics', label: '📋 Tactics' }] : []),

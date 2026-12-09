@@ -159,3 +159,132 @@ class PracticesTests(TestCase):
         res_del = self.client.delete(f"{url}{m_id}/")
         self.assertEqual(res_del.status_code, 200)
         self.assertEqual(PracticeMeasurement.objects.count(), 0)
+
+    def test_multi_admin_panel_assessment_up_to_five_and_averaging(self):
+        url = "/api/admin/practices/"
+        self.client.force_authenticate(user=self.admin)
+
+        # 1. Batch submit 3 admins at once for the same player & date -> consolidated into ONE record
+        res1 = self.client.post(
+            url,
+            {
+                "player_pk": self.p_u15.id,
+                "session_date": "2026-12-04",
+                "session_title": "Panel Assessment",
+                "panel_assessments": [
+                    {
+                        "assessor": "Coach A",
+                        "sprint_distance_m": 30,
+                        "sprint_time_s": 4.0,  # 27.0 km/h
+                        "endurance": 6.0,
+                        "passes_attempted": 20,
+                        "passes_completed": 14,  # 70%
+                        "positioning": 6.0,
+                        "defensive_ability": 6.0,
+                        "tracking": 6.0,
+                        "tackling": 6.0,
+                        "coachability": 7.0,
+                        "notes": "Good hustle",
+                    },
+                    {
+                        "assessor": "Coach B",
+                        "sprint_distance_m": 30,
+                        "sprint_time_s": 3.6,  # 30.0 km/h
+                        "endurance": 8.0,
+                        "passes_attempted": 20,
+                        "passes_completed": 16,  # 80%
+                        "positioning": 8.0,
+                        "defensive_ability": 8.0,
+                        "tracking": 8.0,
+                        "tackling": 8.0,
+                        "coachability": 8.0,
+                        "notes": "Sharp turns",
+                    },
+                    {
+                        "assessor": "Coach C",
+                        "sprint_distance_m": 30,
+                        "sprint_time_s": 3.2727,  # ~33.0 km/h
+                        "endurance": 10.0,
+                        "passes_attempted": 20,
+                        "passes_completed": 18,  # 90%
+                        "positioning": 10.0,
+                        "defensive_ability": 10.0,
+                        "tracking": 10.0,
+                        "tackling": 10.0,
+                        "coachability": 9.0,
+                    },
+                ],
+            },
+            format="json",
+        )
+        self.assertEqual(res1.status_code, 201)
+        self.assertEqual(PracticeMeasurement.objects.filter(player=self.p_u15).count(), 1)
+        m_data = res1.data["measurement"]
+        m_id = m_data["id"]
+        self.assertEqual(m_data["assessors_count"], 3)
+        self.assertEqual(m_data["endurance"], 8.0)
+        self.assertEqual(m_data["passing_rate"], 80.0)
+        self.assertEqual(m_data["positioning"], 8.0)
+        self.assertEqual(m_data["defensive_ability"], 8.0)
+        self.assertEqual(m_data["tracking"], 8.0)
+        self.assertEqual(m_data["tackling"], 8.0)
+        self.assertEqual(m_data["coachability"], 8.0)
+
+        # 2. 4th and 5th admins submit separately for the same player & date -> merged into the SAME record
+        for name, score in (("Coach D", 9.0), ("Coach E", 7.0)):
+            res_add = self.client.post(
+                url,
+                {
+                    "player_pk": self.p_u15.id,
+                    "session_date": "2026-12-04",
+                    "assessor": name,
+                    "sprint_distance_m": 30,
+                    "sprint_time_s": 4.0,
+                    "endurance": score,
+                    "passes_attempted": 20,
+                    "passes_completed": 16,
+                    "positioning": score,
+                    "defensive_ability": score,
+                    "tracking": score,
+                    "coachability": score,
+                },
+                format="json",
+            )
+            self.assertEqual(res_add.status_code, 200)
+            self.assertTrue(res_add.data["merged_into_existing"])
+
+        self.assertEqual(PracticeMeasurement.objects.filter(player=self.p_u15).count(), 1)
+        m = PracticeMeasurement.objects.get(id=m_id)
+        self.assertEqual(len(m.panel_assessments), 5)
+        # (6 + 8 + 10 + 9 + 7) / 5 = 8.0
+        self.assertEqual(m.endurance, 8.0)
+
+        # 3. 6th distinct admin is rejected (max 5 admins)
+        res_sixth = self.client.post(
+            url,
+            {
+                "player_pk": self.p_u15.id,
+                "session_date": "2026-12-04",
+                "assessor": "Coach F",
+                "sprint_distance_m": 30,
+                "sprint_time_s": 4.0,
+                "endurance": 8.0,
+                "passes_attempted": 20,
+                "passes_completed": 16,
+                "positioning": 8.0,
+                "defensive_ability": 8.0,
+                "tracking": 8.0,
+                "coachability": 8.0,
+            },
+            format="json",
+        )
+        self.assertEqual(res_sixth.status_code, 400)
+        self.assertIn("5", res_sixth.data["error"])
+
+        # 4. Removing one assessor recalculates remaining 4-admin average
+        res_rm = self.client.delete(f"{url}{m_id}/?assessor=Coach%20A")
+        self.assertEqual(res_rm.status_code, 200)
+        self.assertEqual(res_rm.data["measurement"]["assessors_count"], 4)
+        # (8 + 10 + 9 + 7) / 4 = 8.5
+        self.assertEqual(res_rm.data["measurement"]["endurance"], 8.5)
+

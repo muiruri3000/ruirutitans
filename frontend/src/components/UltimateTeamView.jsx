@@ -1006,6 +1006,7 @@ export default function UltimateTeamView({
                       { k: 'positioning', label: 'Positioning' },
                       { k: 'defensive_ability', label: 'Defensive Ability' },
                       { k: 'tracking', label: 'Tracking' },
+                      { k: 'tackling', label: 'Tackling' },
                       { k: 'coachability', label: 'Coachability' },
                     ].map((m) => {
                       const val = selectedSlot.normalized_metrics?.[m.k] ?? 0;

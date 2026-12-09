@@ -1,6 +1,7 @@
-import React, { useState, useEffect, useMemo } from 'react';
+import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { compareFixturesByDate } from './FixturesView';
 import VisitorReactionsSection from './VisitorReactionsSection';
+import { api } from '../api/client';
 
 const JERSEY_ROWS = [
   {
@@ -619,20 +620,138 @@ export default function ClubHomeView({
   cmsUser,
   playerUser = null,
   onNavigateChampionship,
+  onNavigateFriendlies,
   onNavigateHighlights,
   onNavigateArchives,
   onNavigateManageHomepage,
+  onUpdateHomepage,
   onSelectTeam,
 }) {
   const slides = homepageData?.carousel?.length ? homepageData.carousel : [];
   const jerseys = homepageData?.jerseys || {};
   const customFixtures = homepageData?.upcoming_fixtures || [];
+  const canAddFixtures = Boolean(cmsUser || playerUser?.permissions?.manage_fixtures);
 
   const [activeMainIdx, setActiveMainIdx] = useState(0);
   const [isPaused, setIsPaused] = useState(false);
   const [selectedFixtureCat, setSelectedFixtureCat] = useState('all');
   const [lightboxImage, setLightboxImage] = useState(null);
   const [mainTouchStartX, setMainTouchStartX] = useState(null);
+
+  // Live FriendlyFixture records from /api/friendlies/
+  const [dbFriendlies, setDbFriendlies] = useState([]);
+  const [showQuickAddFixture, setShowQuickAddFixture] = useState(false);
+  const [qfCategory, setQfCategory] = useState('friendly');
+  const [qfAgeGroup, setQfAgeGroup] = useState('all');
+  const [qfTitle, setQfTitle] = useState('');
+  const [qfHome, setQfHome] = useState('Ruiru Titans FC');
+  const [qfAway, setQfAway] = useState('');
+  const [qfDate, setQfDate] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
+  const [qfTime, setQfTime] = useState('15:00');
+  const [qfVenue, setQfVenue] = useState('Thoome Pri.');
+  const [qfSaving, setQfSaving] = useState(false);
+  const [qfFeedback, setQfFeedback] = useState(null);
+
+  const loadUpcomingFriendlies = useCallback(async () => {
+    try {
+      const res = await api.friendlies.list({ status: 'upcoming' });
+      setDbFriendlies(Array.isArray(res.fixtures) ? res.fixtures : []);
+    } catch {
+      // Keep UI resilient if endpoint unavailable
+    }
+  }, []);
+
+  useEffect(() => {
+    loadUpcomingFriendlies();
+  }, [loadUpcomingFriendlies]);
+
+  const handleQuickAddFixture = async (e) => {
+    e.preventDefault();
+    setQfFeedback(null);
+    const home = qfHome.trim();
+    const away = qfAway.trim();
+    if (!home || !away) {
+      setQfFeedback({ type: 'error', text: 'Please enter both Home and Away team names.' });
+      return;
+    }
+    if (home.toLowerCase() === away.toLowerCase()) {
+      setQfFeedback({ type: 'error', text: 'Home and Away teams must be different.' });
+      return;
+    }
+
+    setQfSaving(true);
+    try {
+      if (qfCategory === 'friendly' || qfCategory === 'internal') {
+        await api.friendlies.create({
+          match_type: qfCategory === 'internal' ? 'internal' : 'external',
+          age_group: qfAgeGroup,
+          title: qfTitle.trim() || (qfCategory === 'internal' ? 'Internal Club Friendly' : 'Club Friendly'),
+          home_team_name: home,
+          away_team_name: away,
+          match_date: qfDate,
+          kickoff_time: qfTime.trim() || '15:00',
+          venue: qfVenue.trim() || 'Thoome Pri.',
+          status: 'upcoming',
+        });
+        await loadUpcomingFriendlies();
+      } else {
+        const newFix = {
+          id: `HOM-FIX-${Date.now()}`,
+          category: qfCategory,
+          title: qfTitle.trim() || `${qfCategory.charAt(0).toUpperCase() + qfCategory.slice(1)} Fixture`,
+          home,
+          away,
+          date: qfTime.trim() ? `${qfDate} · ${qfTime.trim()}` : qfDate,
+          venue: qfVenue.trim() || 'Thoome Pri.',
+        };
+        const updatedHomepage = {
+          ...(homepageData || {}),
+          upcoming_fixtures: [...customFixtures, newFix],
+        };
+        if (onUpdateHomepage) {
+          await onUpdateHomepage(updatedHomepage);
+        } else {
+          await api.saveHomepage(updatedHomepage);
+        }
+      }
+
+      setQfAway('');
+      setQfTitle('');
+      setShowQuickAddFixture(false);
+      setSelectedFixtureCat(qfCategory);
+      setQfFeedback({ type: 'success', text: `Added upcoming ${qfCategory} fixture: ${home} vs ${away}.` });
+    } catch (err) {
+      setQfFeedback({ type: 'error', text: err.message || 'Could not add fixture.' });
+    } finally {
+      setQfSaving(false);
+    }
+  };
+
+  const handleQuickDeleteFixture = async (fix) => {
+    if (!canAddFixtures) return;
+    if (!window.confirm(`Remove ${fix.home} vs ${fix.away}?`)) return;
+    try {
+      if (fix.friendlyId) {
+        await api.friendlies.remove(fix.friendlyId);
+        await loadUpcomingFriendlies();
+      } else if (fix.isCustomHomepage) {
+        const updatedHomepage = {
+          ...(homepageData || {}),
+          upcoming_fixtures: customFixtures.filter((item) => item.id !== fix.id),
+        };
+        if (onUpdateHomepage) {
+          await onUpdateHomepage(updatedHomepage);
+        } else {
+          await api.saveHomepage(updatedHomepage);
+        }
+      }
+    } catch (err) {
+      setQfFeedback({ type: 'error', text: err.message || 'Could not remove fixture.' });
+    }
+  };
 
   // Auto-advance main carousel by a single image at a time
   useEffect(() => {
@@ -675,17 +794,32 @@ export default function ClubHomeView({
     setMainTouchStartX(null);
   };
 
-  // Combine custom upcoming fixtures (internal, friendly, tournament, league, cup)
-  // with live unplayed League & Cup fixtures from tournament categories
+  // Combine custom upcoming fixtures (internal, friendly, tournament, league, cup),
+  // live FriendlyFixture records from /api/friendlies/,
+  // and live unplayed League & Cup fixtures from tournament categories
   const allUpcomingFixtures = useMemo(() => {
-    // Only include non-league, non-cup exhibition club fixtures from customFixtures.
     // Exclude dummy placeholder fixtures (CLB-FIX-1 through CLB-FIX-8).
     const dummyIds = new Set(['CLB-FIX-1', 'CLB-FIX-2', 'CLB-FIX-3', 'CLB-FIX-4', 'CLB-FIX-5', 'CLB-FIX-6', 'CLB-FIX-7', 'CLB-FIX-8']);
-    const list = customFixtures.filter((f) => {
-      const cat = (f.category || '').toLowerCase();
-      if (cat === 'league' || cat === 'cup') return false;
-      if (dummyIds.has(f.id)) return false;
-      return true;
+    const list = customFixtures
+      .filter((f) => !dummyIds.has(f.id))
+      .map((f) => ({ ...f, isCustomHomepage: true }));
+
+    // Merge upcoming FriendlyFixture records (external -> 'friendly', internal -> 'internal')
+    (dbFriendlies || []).forEach((fr) => {
+      const catKey = fr.match_type === 'internal' ? 'internal' : 'friendly';
+      const dateStr = fr.kickoff_time ? `${fr.match_date} · ${fr.kickoff_time}` : (fr.match_date || 'Upcoming');
+      list.push({
+        id: `FR-${fr.id}`,
+        friendlyId: fr.id,
+        category: catKey,
+        title: `${fr.title || 'Club Friendly'}${fr.age_group && fr.age_group !== 'all' ? ` · ${fr.age_group_label}` : ''}`,
+        home: fr.home_team_name,
+        away: fr.away_team_name,
+        homeTeamId: fr.home_team_id || undefined,
+        awayTeamId: fr.away_team_id || undefined,
+        date: dateStr,
+        venue: fr.venue || 'Thoome Pri.',
+      });
     });
 
     Object.entries(categoriesData || {}).forEach(([catKey, cat]) => {
@@ -755,7 +889,7 @@ export default function ClubHomeView({
     });
 
     return list.sort(compareFixturesByDate);
-  }, [customFixtures, categoriesData]);
+  }, [customFixtures, dbFriendlies, categoriesData]);
 
   const filteredFixtures = useMemo(() => {
     if (selectedFixtureCat === 'all') return allUpcomingFixtures;
@@ -1439,6 +1573,28 @@ export default function ClubHomeView({
                 >
                   {filteredFixtures.length} Upcoming
                 </span>
+                {canAddFixtures && (
+                  <button
+                    type="button"
+                    onClick={() => {
+                      setShowQuickAddFixture((v) => !v);
+                      setQfFeedback(null);
+                      if (selectedFixtureCat !== 'all') setQfCategory(selectedFixtureCat);
+                    }}
+                    style={{
+                      background: showQuickAddFixture ? '#2C2C2E' : '#FF9500',
+                      color: showQuickAddFixture ? '#FFFFFF' : '#16201B',
+                      border: 'none',
+                      borderRadius: '999px',
+                      padding: '4px 12px',
+                      fontSize: '11px',
+                      fontWeight: 900,
+                      cursor: 'pointer',
+                    }}
+                  >
+                    {showQuickAddFixture ? '✕ Close Form' : '+ Add Fixture'}
+                  </button>
+                )}
               </div>
               <h3 className="scoreboard" style={{ fontSize: '26px', color: '#FFFFFF', margin: '4px 0 2px', letterSpacing: '0.04em' }}>
                 UPCOMING FIXTURES
@@ -1478,6 +1634,188 @@ export default function ClubHomeView({
               })}
             </div>
           </div>
+
+          {qfFeedback && (
+            <div
+              style={{
+                background: qfFeedback.type === 'error' ? 'rgba(255, 69, 58, 0.14)' : 'rgba(48, 209, 88, 0.14)',
+                border: `1px solid ${qfFeedback.type === 'error' ? '#FF453A' : '#30D158'}`,
+                color: qfFeedback.type === 'error' ? '#FCA5A5' : '#86EFAC',
+                borderRadius: '10px',
+                padding: '8px 12px',
+                fontSize: '12px',
+                fontWeight: 700,
+              }}
+            >
+              {qfFeedback.text}
+            </div>
+          )}
+
+          {/* Inline Admin Quick-Add Fixture Form */}
+          {canAddFixtures && showQuickAddFixture && (
+            <form
+              onSubmit={handleQuickAddFixture}
+              style={{
+                background: '#121214',
+                border: '1px solid rgba(255, 149, 0, 0.4)',
+                borderRadius: '12px',
+                padding: '14px',
+                display: 'grid',
+                gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))',
+                gap: '10px',
+              }}
+            >
+              <div>
+                <label style={{ fontSize: '10.5px', color: '#FF9500', fontWeight: 800, display: 'block', marginBottom: '4px' }}>
+                  Fixture Category
+                </label>
+                <select
+                  className="form-input"
+                  value={qfCategory}
+                  onChange={(e) => setQfCategory(e.target.value)}
+                  style={{ width: '100%', padding: '7px 10px', fontSize: '12px' }}
+                >
+                  <option value="friendly">Friendly (External)</option>
+                  <option value="internal">Internal Club</option>
+                  <option value="tournament">Tournament</option>
+                  <option value="league">League</option>
+                  <option value="cup">Cup</option>
+                </select>
+              </div>
+
+              {(qfCategory === 'friendly' || qfCategory === 'internal') && (
+                <div>
+                  <label style={{ fontSize: '10.5px', color: '#8E8E93', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
+                    Age Group
+                  </label>
+                  <select
+                    className="form-input"
+                    value={qfAgeGroup}
+                    onChange={(e) => {
+                      const val = e.target.value;
+                      setQfAgeGroup(val);
+                      if (qfCategory === 'friendly') {
+                        const squadMap = {
+                          all: 'Ruiru Titans FC',
+                          u13: 'Ruiru Titans U13',
+                          u15: 'Ruiru Titans U15',
+                          u21: 'Ruiru Titans U21',
+                          wazae: 'Ruiru Titans Wazae',
+                        };
+                        setQfHome(squadMap[val] || 'Ruiru Titans FC');
+                      }
+                    }}
+                    style={{ width: '100%', padding: '7px 10px', fontSize: '12px' }}
+                  >
+                    <option value="all">Senior / Open</option>
+                    <option value="u13">U13 (&lt;14)</option>
+                    <option value="u15">U15 (&lt;17)</option>
+                    <option value="u21">U21 (&lt;23)</option>
+                    <option value="wazae">Wazae (23+)</option>
+                  </select>
+                </div>
+              )}
+
+              <div>
+                <label style={{ fontSize: '10.5px', color: '#8E8E93', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
+                  Home Team *
+                </label>
+                <input
+                  className="form-input"
+                  required
+                  value={qfHome}
+                  onChange={(e) => setQfHome(e.target.value)}
+                  placeholder="e.g. Ruiru Titans FC"
+                  style={{ width: '100%', padding: '7px 10px', fontSize: '12px' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '10.5px', color: '#8E8E93', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
+                  Away Team *
+                </label>
+                <input
+                  className="form-input"
+                  required
+                  value={qfAway}
+                  onChange={(e) => setQfAway(e.target.value)}
+                  placeholder="e.g. Thika United"
+                  style={{ width: '100%', padding: '7px 10px', fontSize: '12px' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '10.5px', color: '#8E8E93', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
+                  Match Title
+                </label>
+                <input
+                  className="form-input"
+                  value={qfTitle}
+                  onChange={(e) => setQfTitle(e.target.value)}
+                  placeholder="e.g. Weekend Friendly"
+                  style={{ width: '100%', padding: '7px 10px', fontSize: '12px' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '10.5px', color: '#8E8E93', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
+                  Date *
+                </label>
+                <input
+                  type="date"
+                  className="form-input"
+                  required
+                  value={qfDate}
+                  onChange={(e) => setQfDate(e.target.value)}
+                  style={{ width: '100%', padding: '7px 10px', fontSize: '12px' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '10.5px', color: '#8E8E93', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
+                  Kickoff Time
+                </label>
+                <input
+                  className="form-input"
+                  value={qfTime}
+                  onChange={(e) => setQfTime(e.target.value)}
+                  placeholder="15:00"
+                  style={{ width: '100%', padding: '7px 10px', fontSize: '12px' }}
+                />
+              </div>
+
+              <div>
+                <label style={{ fontSize: '10.5px', color: '#8E8E93', fontWeight: 700, display: 'block', marginBottom: '4px' }}>
+                  Venue
+                </label>
+                <input
+                  className="form-input"
+                  value={qfVenue}
+                  onChange={(e) => setQfVenue(e.target.value)}
+                  placeholder="Thoome Pri."
+                  style={{ width: '100%', padding: '7px 10px', fontSize: '12px' }}
+                />
+              </div>
+
+              <div style={{ display: 'flex', alignItems: 'flex-end' }}>
+                <button
+                  type="submit"
+                  disabled={qfSaving}
+                  className="stat-btn"
+                  style={{
+                    width: '100%',
+                    background: '#30D158',
+                    color: '#16201B',
+                    fontWeight: 900,
+                    padding: '8px 12px',
+                    fontSize: '12px',
+                  }}
+                >
+                  {qfSaving ? 'Saving…' : '+ Save Fixture'}
+                </button>
+              </div>
+            </form>
+          )}
 
           {/* Fixtures List - Responsive Grid Spanning Full Width */}
           <div
@@ -1600,34 +1938,75 @@ export default function ClubHomeView({
                       )}
                     </div>
 
-                    {fix.venue && (
-                      <div style={{ fontSize: '10.5px', color: '#8E8E93' }}>
-                        📍 {fix.venue}
-                      </div>
-                    )}
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                      {fix.venue ? (
+                        <div style={{ fontSize: '10.5px', color: '#8E8E93' }}>
+                          📍 {fix.venue}
+                        </div>
+                      ) : <span />}
+                      {canAddFixtures && (fix.friendlyId || fix.isCustomHomepage) && (
+                        <button
+                          type="button"
+                          onClick={() => handleQuickDeleteFixture(fix)}
+                          title="Remove fixture"
+                          style={{
+                            background: 'none',
+                            border: 'none',
+                            color: '#FF453A',
+                            fontSize: '11px',
+                            fontWeight: 700,
+                            cursor: 'pointer',
+                            padding: '0 4px',
+                          }}
+                        >
+                          Remove
+                        </button>
+                      )}
+                    </div>
                   </div>
                 );
               })
             )}
           </div>
 
-          <button
-            type="button"
-            onClick={onNavigateChampionship}
-            style={{
-              width: '100%',
-              background: '#1C1C1E',
-              color: '#FF9500',
-              border: '1px solid rgba(255, 255, 255, 0.1)',
-              borderRadius: '8px',
-              padding: '10px',
-              fontSize: '12px',
-              fontWeight: 800,
-              cursor: 'pointer',
-            }}
-          >
-            🏆 Open Championship Hub (Tables &amp; Brackets) →
-          </button>
+          <div style={{ display: 'grid', gridTemplateColumns: onNavigateFriendlies ? '1fr 1fr' : '1fr', gap: '8px' }}>
+            {onNavigateFriendlies && (
+              <button
+                type="button"
+                onClick={onNavigateFriendlies}
+                style={{
+                  width: '100%',
+                  background: '#1C1C1E',
+                  color: '#5AC8FA',
+                  border: '1px solid rgba(90, 200, 250, 0.25)',
+                  borderRadius: '8px',
+                  padding: '10px',
+                  fontSize: '12px',
+                  fontWeight: 800,
+                  cursor: 'pointer',
+                }}
+              >
+                🤝 Open Friendlies Hub (Results &amp; Events) →
+              </button>
+            )}
+            <button
+              type="button"
+              onClick={onNavigateChampionship}
+              style={{
+                width: '100%',
+                background: '#1C1C1E',
+                color: '#FF9500',
+                border: '1px solid rgba(255, 255, 255, 0.1)',
+                borderRadius: '8px',
+                padding: '10px',
+                fontSize: '12px',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              🏆 Open Championship Hub (Tables &amp; Brackets) →
+            </button>
+          </div>
         </aside>
       </div>
 

@@ -1786,6 +1786,7 @@ class PracticeMeasurement(models.Model):
     positioning = models.FloatField(default=5.0, help_text="Positioning rating on a 1-10 scale")
     defensive_ability = models.FloatField(default=5.0, help_text="Defensive ability rating on a 1-10 scale")
     tracking = models.FloatField(default=5.0, help_text="Tracking rating on a 1-10 scale")
+    tackling = models.FloatField(default=5.0, help_text="Tackling rating on a 1-10 scale")
     coachability = models.FloatField(default=5.0, help_text="Coachability rating on a 1-10 scale")
     overall_score = models.FloatField(default=0.0, help_text="Auto-calculated composite score (0-100)")
     attendance_status = models.CharField(
@@ -1795,8 +1796,15 @@ class PracticeMeasurement(models.Model):
     )
     notes = models.TextField(blank=True, default="")
     recorded_by = models.CharField(max_length=128, blank=True, default="")
+    panel_assessments = models.JSONField(
+        default=list,
+        blank=True,
+        help_text="Individual assessments from 1 to 5 admins averaged into this consolidated record",
+    )
     created_at = models.DateTimeField(auto_now_add=True, db_index=True)
     updated_at = models.DateTimeField(auto_now=True)
+
+    MAX_PANEL_ASSESSORS = 5
 
     class Meta:
         ordering = ["-session_date", "-created_at", "-id"]
@@ -1806,20 +1814,119 @@ class PracticeMeasurement(models.Model):
             models.Index(fields=["player", "-session_date"], name="practice_player_date_idx"),
         ]
 
+    def recompute_from_panel(self) -> None:
+        """Recalculate all consolidated metrics as the average of panel_assessments (1-5 admins)."""
+        from .practices import compute_overall_score, compute_passing_rate, compute_sprint_speed
+
+        entries = self.panel_assessments if isinstance(self.panel_assessments, list) else []
+        if not entries:
+            return
+
+        n = len(entries)
+        normalized_entries = []
+        for entry in entries:
+            dist = round(max(0.0, float(entry.get("sprint_distance_m") or 0.0)), 2)
+            time_s = round(max(0.0, float(entry.get("sprint_time_s") or 0.0)), 2)
+            if dist > 0.0 and time_s > 0.0:
+                speed = compute_sprint_speed(dist, time_s)
+            else:
+                speed = round(max(0.0, float(entry.get("top_speed") or 0.0)), 2)
+
+            pa = max(0, int(entry.get("passes_attempted") or 0))
+            pc = max(0, int(entry.get("passes_completed") or 0))
+            if pa > 0:
+                pc = min(pc, pa)
+                pr = compute_passing_rate(pa, pc)
+            else:
+                pr = round(max(0.0, min(100.0, float(entry.get("passing_rate") or 0.0))), 1)
+
+            endurance = round(float(entry.get("endurance", 5.0)), 1)
+            positioning = round(float(entry.get("positioning", 5.0)), 1)
+            defensive_ability = round(float(entry.get("defensive_ability", 5.0)), 1)
+            tracking = round(float(entry.get("tracking", 5.0)), 1)
+            tackling = round(float(entry.get("tackling", 5.0)), 1)
+            coachability = round(float(entry.get("coachability", 5.0)), 1)
+
+            overall = compute_overall_score(
+                top_speed=speed,
+                endurance=endurance,
+                passing_rate=pr,
+                positioning=positioning,
+                defensive_ability=defensive_ability,
+                tracking=tracking,
+                tackling=tackling,
+                coachability=coachability,
+            )
+            normalized_entries.append(
+                {
+                    "assessor": str(entry.get("assessor") or "admin").strip()[:64] or "admin",
+                    "sprint_distance_m": dist,
+                    "sprint_time_s": time_s,
+                    "top_speed": speed,
+                    "endurance": endurance,
+                    "passes_attempted": pa,
+                    "passes_completed": pc,
+                    "passing_rate": pr,
+                    "positioning": positioning,
+                    "defensive_ability": defensive_ability,
+                    "tracking": tracking,
+                    "tackling": tackling,
+                    "coachability": coachability,
+                    "overall_score": overall,
+                    "notes": str(entry.get("notes") or "").strip()[:500],
+                    "recorded_at": entry.get("recorded_at") or "",
+                }
+            )
+
+        self.panel_assessments = normalized_entries
+        self.sprint_distance_m = round(sum(e["sprint_distance_m"] for e in normalized_entries) / n, 2)
+        self.sprint_time_s = round(sum(e["sprint_time_s"] for e in normalized_entries) / n, 2)
+        self.top_speed = round(sum(e["top_speed"] for e in normalized_entries) / n, 2)
+        self.endurance = round(sum(e["endurance"] for e in normalized_entries) / n, 1)
+        self.passes_attempted = round(sum(e["passes_attempted"] for e in normalized_entries) / n)
+        self.passes_completed = min(
+            self.passes_attempted,
+            round(sum(e["passes_completed"] for e in normalized_entries) / n),
+        )
+        self.passing_rate = round(sum(e["passing_rate"] for e in normalized_entries) / n, 1)
+        self.positioning = round(sum(e["positioning"] for e in normalized_entries) / n, 1)
+        self.defensive_ability = round(sum(e["defensive_ability"] for e in normalized_entries) / n, 1)
+        self.tracking = round(sum(e["tracking"] for e in normalized_entries) / n, 1)
+        self.tackling = round(sum(e["tackling"] for e in normalized_entries) / n, 1)
+        self.coachability = round(sum(e["coachability"] for e in normalized_entries) / n, 1)
+
+        assessors = [e["assessor"] for e in normalized_entries]
+        if n == 1:
+            self.recorded_by = assessors[0][:128]
+        else:
+            self.recorded_by = f"{n} admins ({', '.join(assessors)})"[:128]
+
+        combined_notes = [
+            f"{e['assessor']}: {e['notes']}" if n > 1 else e["notes"]
+            for e in normalized_entries
+            if e["notes"]
+        ]
+        if combined_notes:
+            self.notes = " | ".join(combined_notes)[:2000]
+
     def save(self, *args, **kwargs):
         from .practices import compute_overall_score, compute_passing_rate, compute_sprint_speed
 
-        if float(self.sprint_distance_m or 0.0) > 0.0 and float(self.sprint_time_s or 0.0) > 0.0:
-            self.top_speed = compute_sprint_speed(self.sprint_distance_m, self.sprint_time_s)
+        has_panel = isinstance(self.panel_assessments, list) and len(self.panel_assessments) > 0
+        if has_panel:
+            self.recompute_from_panel()
         else:
-            self.top_speed = round(max(0.0, float(self.top_speed or 0.0)), 2)
+            if float(self.sprint_distance_m or 0.0) > 0.0 and float(self.sprint_time_s or 0.0) > 0.0:
+                self.top_speed = compute_sprint_speed(self.sprint_distance_m, self.sprint_time_s)
+            else:
+                self.top_speed = round(max(0.0, float(self.top_speed or 0.0)), 2)
 
-        if self.passes_attempted > 0:
-            if self.passes_completed > self.passes_attempted:
-                self.passes_completed = self.passes_attempted
-            self.passing_rate = compute_passing_rate(self.passes_attempted, self.passes_completed)
-        else:
-            self.passing_rate = round(max(0.0, min(100.0, float(self.passing_rate or 0.0))), 1)
+            if self.passes_attempted > 0:
+                if self.passes_completed > self.passes_attempted:
+                    self.passes_completed = self.passes_attempted
+                self.passing_rate = compute_passing_rate(self.passes_attempted, self.passes_completed)
+            else:
+                self.passing_rate = round(max(0.0, min(100.0, float(self.passing_rate or 0.0))), 1)
 
         self.overall_score = compute_overall_score(
             top_speed=self.top_speed,
@@ -1828,6 +1935,7 @@ class PracticeMeasurement(models.Model):
             positioning=self.positioning,
             defensive_ability=self.defensive_ability,
             tracking=self.tracking,
+            tackling=self.tackling,
             coachability=self.coachability,
         )
         super().save(*args, **kwargs)
@@ -1836,6 +1944,13 @@ class PracticeMeasurement(models.Model):
         return f"{self.player.name} - {self.session_date} ({self.overall_score:.1f}/100)"
 
     def to_dict(self) -> dict:
+        panel = self.panel_assessments if isinstance(self.panel_assessments, list) else []
+        assessors_count = len(panel) if panel else 1
+        assessors = (
+            [str(e.get("assessor") or "admin") for e in panel]
+            if panel
+            else ([self.recorded_by] if self.recorded_by else ["admin"])
+        )
         return {
             "id": self.id,
             "player_pk": self.player_id,
@@ -1853,14 +1968,106 @@ class PracticeMeasurement(models.Model):
             "positioning": round(float(self.positioning), 1),
             "defensive_ability": round(float(self.defensive_ability), 1),
             "tracking": round(float(self.tracking), 1),
+            "tackling": round(float(self.tackling), 1),
             "coachability": round(float(self.coachability), 1),
             "overall_score": round(float(self.overall_score), 1),
             "attendance_status": self.attendance_status,
             "notes": self.notes or "",
             "recorded_by": self.recorded_by or "",
+            "assessors_count": assessors_count,
+            "max_assessors": self.MAX_PANEL_ASSESSORS,
+            "assessors": assessors,
+            "panel_assessments": panel,
             "created_at": self.created_at.isoformat() if self.created_at else None,
             "updated_at": self.updated_at.isoformat() if self.updated_at else None,
         }
+
+
+class FriendlyFixture(models.Model):
+    """
+    Standalone Friendly Matches (external opponents or internal club friendlies).
+    Kept separate from official league/cup Fixtures so results never affect league standings.
+    """
+
+    MATCH_TYPE_CHOICES = [
+        ("external", "External Opponent"),
+        ("internal", "Internal Club Friendly"),
+    ]
+
+    AGE_GROUP_CHOICES = [
+        ("all", "Senior / Open"),
+        ("u13", "U13 (<14)"),
+        ("u15", "U15 (<17)"),
+        ("u21", "U21 (<23)"),
+        ("wazae", "Wazae (23+)"),
+    ]
+
+    STATUS_CHOICES = [
+        ("upcoming", "Upcoming"),
+        ("completed", "Completed"),
+        ("postponed", "Postponed"),
+        ("cancelled", "Cancelled"),
+    ]
+
+    match_type = models.CharField(max_length=16, choices=MATCH_TYPE_CHOICES, default="external", db_index=True)
+    age_group = models.CharField(max_length=16, choices=AGE_GROUP_CHOICES, default="all", db_index=True)
+    title = models.CharField(max_length=160, blank=True, default="Club Friendly")
+    home_team_name = models.CharField(max_length=128)
+    away_team_name = models.CharField(max_length=128)
+    home_team_id = models.CharField(max_length=64, blank=True, default="")
+    away_team_id = models.CharField(max_length=64, blank=True, default="")
+    match_date = models.DateField(db_index=True)
+    kickoff_time = models.CharField(max_length=16, blank=True, default="15:00")
+    venue = models.CharField(max_length=160, blank=True, default="Thoome Pri.")
+    referee = models.CharField(max_length=128, blank=True, default="")
+    status = models.CharField(max_length=16, choices=STATUS_CHOICES, default="upcoming", db_index=True)
+    home_score = models.PositiveSmallIntegerField(default=0)
+    away_score = models.PositiveSmallIntegerField(default=0)
+    events = models.JSONField(default=list, blank=True)
+    notes = models.TextField(blank=True, default="")
+    created_by = models.CharField(max_length=128, blank=True, default="")
+    created_at = models.DateTimeField(auto_now_add=True)
+    updated_at = models.DateTimeField(auto_now=True)
+
+    class Meta:
+        ordering = ["-match_date", "-id"]
+        verbose_name = "Friendly Fixture"
+        verbose_name_plural = "Friendly Fixtures"
+        indexes = [
+            models.Index(fields=["status", "match_date"], name="friendly_status_date_idx"),
+        ]
+
+    def __str__(self):
+        return f"{self.home_team_name} vs {self.away_team_name} ({self.match_date})"
+
+    def to_dict(self) -> dict:
+        age_labels = dict(self.AGE_GROUP_CHOICES)
+        type_labels = dict(self.MATCH_TYPE_CHOICES)
+        return {
+            "id": self.id,
+            "match_type": self.match_type,
+            "match_type_label": type_labels.get(self.match_type, self.match_type),
+            "age_group": self.age_group,
+            "age_group_label": age_labels.get(self.age_group, self.age_group),
+            "title": self.title or "Club Friendly",
+            "home_team_name": self.home_team_name,
+            "away_team_name": self.away_team_name,
+            "home_team_id": self.home_team_id or "",
+            "away_team_id": self.away_team_id or "",
+            "match_date": self.match_date.isoformat() if self.match_date else None,
+            "kickoff_time": self.kickoff_time or "",
+            "venue": self.venue or "Thoome Pri.",
+            "referee": self.referee or "",
+            "status": self.status,
+            "home_score": int(self.home_score or 0),
+            "away_score": int(self.away_score or 0),
+            "events": self.events if isinstance(self.events, list) else [],
+            "notes": self.notes or "",
+            "created_by": self.created_by or "",
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "updated_at": self.updated_at.isoformat() if self.updated_at else None,
+        }
+
 
 
 

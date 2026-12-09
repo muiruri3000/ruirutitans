@@ -20,6 +20,7 @@ from .models import (
     AuditLog,
     SeasonPrediction,
     PracticeMeasurement,
+    FriendlyFixture,
 )
 from .serializers import (
     CategorySerializer,
@@ -4108,8 +4109,8 @@ class PracticeDashboardAPIView(views.APIView):
         else:
             session_date = timezone.localdate()
 
-        def _parse_float(key, lo, hi, default):
-            raw = data.get(key, default)
+        def _parse_float(src, key, lo, hi, default):
+            raw = src.get(key, default)
             try:
                 val = float(raw)
             except (TypeError, ValueError):
@@ -4118,8 +4119,8 @@ class PracticeDashboardAPIView(views.APIView):
                 raise ValueError(f"{key} must be between {lo} and {hi}.")
             return val
 
-        def _parse_int(key, lo, default=0):
-            raw = data.get(key, default)
+        def _parse_int(src, key, lo, default=0):
+            raw = src.get(key, default)
             try:
                 val = int(raw)
             except (TypeError, ValueError):
@@ -4128,22 +4129,64 @@ class PracticeDashboardAPIView(views.APIView):
                 raise ValueError(f"{key} must be >= {lo}.")
             return val
 
-        try:
-            sprint_distance_m = _parse_float("sprint_distance_m", 0.0, 2000.0, 0.0)
-            sprint_time_s = _parse_float("sprint_time_s", 0.0, 600.0, 0.0)
+        def _parse_assessor_entry(src, default_assessor):
+            sprint_distance_m = _parse_float(src, "sprint_distance_m", 0.0, 2000.0, 0.0)
+            sprint_time_s = _parse_float(src, "sprint_time_s", 0.0, 600.0, 0.0)
             if (sprint_distance_m > 0 and sprint_time_s <= 0) or (sprint_time_s > 0 and sprint_distance_m <= 0):
                 raise ValueError("Provide both sprint_distance_m and sprint_time_s (> 0) to calculate speed.")
-            top_speed = _parse_float("top_speed", 0.0, 50.0, 0.0)
-            endurance = _parse_float("endurance", 1.0, 10.0, 5.0)
-            positioning = _parse_float("positioning", 1.0, 10.0, 5.0)
-            defensive_ability = _parse_float("defensive_ability", 1.0, 10.0, 5.0)
-            tracking = _parse_float("tracking", 1.0, 10.0, 5.0)
-            coachability = _parse_float("coachability", 1.0, 10.0, 5.0)
-            passes_attempted = _parse_int("passes_attempted", 0, 0)
-            passes_completed = _parse_int("passes_completed", 0, 0)
+            top_speed = _parse_float(src, "top_speed", 0.0, 50.0, 0.0)
+            endurance = _parse_float(src, "endurance", 1.0, 10.0, 5.0)
+            positioning = _parse_float(src, "positioning", 1.0, 10.0, 5.0)
+            defensive_ability = _parse_float(src, "defensive_ability", 1.0, 10.0, 5.0)
+            tracking = _parse_float(src, "tracking", 1.0, 10.0, 5.0)
+            tackling = _parse_float(src, "tackling", 1.0, 10.0, 5.0)
+            coachability = _parse_float(src, "coachability", 1.0, 10.0, 5.0)
+            passes_attempted = _parse_int(src, "passes_attempted", 0, 0)
+            passes_completed = _parse_int(src, "passes_completed", 0, 0)
             if passes_attempted > 0 and passes_completed > passes_attempted:
                 raise ValueError("passes_completed cannot exceed passes_attempted.")
-            passing_rate = _parse_float("passing_rate", 0.0, 100.0, 0.0) if passes_attempted == 0 else 0.0
+            passing_rate = _parse_float(src, "passing_rate", 0.0, 100.0, 0.0) if passes_attempted == 0 else 0.0
+            assessor = str(src.get("assessor") or src.get("assessor_name") or default_assessor).strip()[:64] or default_assessor
+            return {
+                "assessor": assessor,
+                "sprint_distance_m": sprint_distance_m,
+                "sprint_time_s": sprint_time_s,
+                "top_speed": top_speed,
+                "endurance": endurance,
+                "passes_attempted": passes_attempted,
+                "passes_completed": passes_completed,
+                "passing_rate": passing_rate,
+                "positioning": positioning,
+                "defensive_ability": defensive_ability,
+                "tracking": tracking,
+                "tackling": tackling,
+                "coachability": coachability,
+                "notes": str(src.get("notes") or "").strip()[:500],
+                "recorded_at": timezone.now().isoformat(),
+            }
+
+        admin_username = self._get_admin_username(request)[:64]
+        raw_panel = data.get("panel_assessments")
+        try:
+            if isinstance(raw_panel, list) and len(raw_panel) > 0:
+                if len(raw_panel) > PracticeMeasurement.MAX_PANEL_ASSESSORS:
+                    raise ValueError(
+                        f"At most {PracticeMeasurement.MAX_PANEL_ASSESSORS} admin assessors can rate a player per session."
+                    )
+                incoming_entries = []
+                seen_assessors = set()
+                for idx, item in enumerate(raw_panel):
+                    if not isinstance(item, dict):
+                        raise ValueError("Each panel assessment must be an object.")
+                    fallback_name = admin_username if idx == 0 else f"Admin {idx + 1}"
+                    parsed = _parse_assessor_entry(item, fallback_name)
+                    key = parsed["assessor"].lower()
+                    if key in seen_assessors:
+                        raise ValueError(f"Duplicate assessor '{parsed['assessor']}' in panel submission.")
+                    seen_assessors.add(key)
+                    incoming_entries.append(parsed)
+            else:
+                incoming_entries = [_parse_assessor_entry(data, admin_username)]
         except ValueError as exc:
             return Response({"error": str(exc)}, status=status.HTTP_400_BAD_REQUEST)
 
@@ -4152,25 +4195,68 @@ class PracticeDashboardAPIView(views.APIView):
         if attendance_status not in valid_attendance:
             attendance_status = "present"
 
-        measurement = PracticeMeasurement.objects.create(
-            player=player,
-            session_date=session_date,
-            session_title=str(data.get("session_title") or "").strip()[:128],
-            sprint_distance_m=sprint_distance_m,
-            sprint_time_s=sprint_time_s,
-            top_speed=top_speed,
-            endurance=endurance,
-            passes_attempted=passes_attempted,
-            passes_completed=passes_completed,
-            passing_rate=passing_rate,
-            positioning=positioning,
-            defensive_ability=defensive_ability,
-            tracking=tracking,
-            coachability=coachability,
-            attendance_status=attendance_status,
-            notes=str(data.get("notes") or "").strip()[:2000],
-            recorded_by=self._get_admin_username(request)[:128],
+        session_title = str(data.get("session_title") or "").strip()[:128]
+        existing = (
+            PracticeMeasurement.objects.filter(player=player, session_date=session_date)
+            .order_by("-created_at", "-id")
+            .first()
         )
+
+        merged_into_existing = False
+        if existing:
+            # Ensure legacy single-admin record is represented inside panel_assessments
+            current_panel = list(existing.panel_assessments) if isinstance(existing.panel_assessments, list) and existing.panel_assessments else [
+                {
+                    "assessor": (existing.recorded_by or "admin")[:64],
+                    "sprint_distance_m": existing.sprint_distance_m,
+                    "sprint_time_s": existing.sprint_time_s,
+                    "top_speed": existing.top_speed,
+                    "endurance": existing.endurance,
+                    "passes_attempted": existing.passes_attempted,
+                    "passes_completed": existing.passes_completed,
+                    "passing_rate": existing.passing_rate,
+                    "positioning": existing.positioning,
+                    "defensive_ability": existing.defensive_ability,
+                    "tracking": existing.tracking,
+                    "tackling": existing.tackling,
+                    "coachability": existing.coachability,
+                    "notes": existing.notes or "",
+                    "recorded_at": existing.created_at.isoformat() if existing.created_at else "",
+                }
+            ]
+
+            for entry in incoming_entries:
+                match_idx = next(
+                    (i for i, e in enumerate(current_panel) if str(e.get("assessor") or "").strip().lower() == entry["assessor"].lower()),
+                    None,
+                )
+                if match_idx is not None:
+                    current_panel[match_idx] = entry
+                else:
+                    if len(current_panel) >= PracticeMeasurement.MAX_PANEL_ASSESSORS:
+                        return Response(
+                            {
+                                "error": f"Maximum of {PracticeMeasurement.MAX_PANEL_ASSESSORS} admin assessors per player session reached."
+                            },
+                            status=status.HTTP_400_BAD_REQUEST,
+                        )
+                    current_panel.append(entry)
+
+            existing.panel_assessments = current_panel
+            if session_title:
+                existing.session_title = session_title
+            existing.attendance_status = attendance_status
+            existing.save()
+            measurement = existing
+            merged_into_existing = True
+        else:
+            measurement = PracticeMeasurement.objects.create(
+                player=player,
+                session_date=session_date,
+                session_title=session_title,
+                attendance_status=attendance_status,
+                panel_assessments=incoming_entries,
+            )
 
         all_player_measurements = list(PracticeMeasurement.objects.filter(player=player).select_related("player"))
         player_analytics = build_player_practice_analytics(player, all_player_measurements)
@@ -4178,22 +4264,47 @@ class PracticeDashboardAPIView(views.APIView):
         return Response(
             {
                 "status": "success",
+                "merged_into_existing": merged_into_existing,
                 "measurement": measurement.to_dict(),
                 "player_analytics": player_analytics,
             },
-            status=status.HTTP_201_CREATED,
+            status=status.HTTP_200_OK if merged_into_existing else status.HTTP_201_CREATED,
         )
 
 
 class PracticeMeasurementDetailAPIView(views.APIView):
-    """DELETE /api/admin/practices/<measurement_id>/ (CMS admin only)."""
+    """DELETE /api/admin/practices/<measurement_id>/[?assessor=<name>] (CMS admin only)."""
 
     permission_classes = [IsCMSAdmin]
 
     def delete(self, request, measurement_id):
-        m = PracticeMeasurement.objects.filter(id=measurement_id).first()
+        from .practices import build_player_practice_analytics
+
+        m = PracticeMeasurement.objects.select_related("player", "player__team", "player__category", "player__team__category").filter(id=measurement_id).first()
         if not m:
             return Response({"error": "Practice measurement not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        assessor = (request.query_params.get("assessor") or "").strip()
+        if assessor and isinstance(m.panel_assessments, list) and len(m.panel_assessments) > 1:
+            remaining = [
+                e for e in m.panel_assessments if str(e.get("assessor") or "").strip().lower() != assessor.lower()
+            ]
+            if len(remaining) == len(m.panel_assessments):
+                return Response({"error": f"Assessor '{assessor}' not found in this session."}, status=status.HTTP_404_NOT_FOUND)
+            if remaining:
+                m.panel_assessments = remaining
+                m.save()
+                all_m = list(PracticeMeasurement.objects.filter(player=m.player).select_related("player"))
+                return Response(
+                    {
+                        "status": "success",
+                        "removed_assessor": assessor,
+                        "measurement": m.to_dict(),
+                        "player_analytics": build_player_practice_analytics(m.player, all_m),
+                    },
+                    status=status.HTTP_200_OK,
+                )
+
         m.delete()
         return Response({"status": "success", "deleted_id": measurement_id}, status=status.HTTP_200_OK)
 
@@ -4275,6 +4386,276 @@ class UltimateTeamAPIView(views.APIView):
             locked_slots=locked_slots,
         )
         return Response(payload, status=status.HTTP_200_OK)
+
+
+def _compute_friendlies_summary(fixtures_list):
+    total = len(fixtures_list)
+    upcoming = sum(1 for f in fixtures_list if f.status == "upcoming")
+    completed = sum(1 for f in fixtures_list if f.status == "completed")
+    external_count = sum(1 for f in fixtures_list if f.match_type == "external")
+    internal_count = sum(1 for f in fixtures_list if f.match_type == "internal")
+
+    # External club record (when Ruiru Titans plays an external opponent)
+    wins = draws = losses = goals_for = goals_against = 0
+    for f in fixtures_list:
+        if f.match_type != "external" or f.status != "completed":
+            continue
+        home_is_titans = "titan" in (f.home_team_name or "").lower()
+        away_is_titans = "titan" in (f.away_team_name or "").lower()
+        if home_is_titans and not away_is_titans:
+            gf, ga = int(f.home_score or 0), int(f.away_score or 0)
+        elif away_is_titans and not home_is_titans:
+            gf, ga = int(f.away_score or 0), int(f.home_score or 0)
+        else:
+            gf, ga = int(f.home_score or 0), int(f.away_score or 0)
+        goals_for += gf
+        goals_against += ga
+        if gf > ga:
+            wins += 1
+        elif gf == ga:
+            draws += 1
+        else:
+            losses += 1
+
+    return {
+        "total": total,
+        "upcoming": upcoming,
+        "completed": completed,
+        "external_count": external_count,
+        "internal_count": internal_count,
+        "wins": wins,
+        "draws": draws,
+        "losses": losses,
+        "goals_for": goals_for,
+        "goals_against": goals_against,
+    }
+
+
+def _sanitize_friendly_events(raw_events):
+    if not isinstance(raw_events, list):
+        return []
+    valid_types = {"goal", "assist", "owngoal", "yellow", "red", "sub", "note"}
+    cleaned = []
+    for idx, item in enumerate(raw_events[:60]):
+        if not isinstance(item, dict):
+            continue
+        ev_type = str(item.get("type") or "goal").strip().lower()
+        if ev_type not in valid_types:
+            ev_type = "goal"
+        side = str(item.get("side") or "home").strip().lower()
+        if side not in ("home", "away"):
+            side = "home"
+        player_name = str(item.get("player_name") or "").strip()[:80]
+        if not player_name:
+            continue
+        raw_min = str(item.get("minute") or "").strip()[:10]
+        note = str(item.get("note") or "").strip()[:140]
+        cleaned.append(
+            {
+                "id": str(item.get("id") or f"ev-{idx + 1}"),
+                "type": ev_type,
+                "side": side,
+                "player_name": player_name,
+                "minute": raw_min,
+                "note": note,
+            }
+        )
+    return cleaned
+
+
+class FriendlyFixtureListCreateAPIView(views.APIView):
+    """
+    GET /api/friendlies/?match_type=all|external|internal&age_group=all|u13|u15|u21|wazae&status=all|upcoming|completed
+    POST /api/friendlies/ (CMS Admin only)
+    """
+
+    permission_classes = [ReadOnlyOrCMSAdmin]
+
+    def get(self, request):
+        match_type = (request.query_params.get("match_type") or "all").strip().lower()
+        age_group = (request.query_params.get("age_group") or "all").strip().lower()
+        status_filter = (request.query_params.get("status") or "all").strip().lower()
+
+        all_fixtures = list(FriendlyFixture.objects.all())
+        summary = _compute_friendlies_summary(all_fixtures)
+
+        filtered = all_fixtures
+        if match_type in ("external", "internal"):
+            filtered = [f for f in filtered if f.match_type == match_type]
+        if age_group in ("u13", "u15", "u21", "wazae"):
+            filtered = [f for f in filtered if f.age_group == age_group]
+        if status_filter in ("upcoming", "completed", "postponed", "cancelled"):
+            filtered = [f for f in filtered if f.status == status_filter]
+
+        # Sort upcoming soonest-first, then completed newest-first
+        upcoming_list = sorted(
+            [f for f in filtered if f.status in ("upcoming", "postponed")],
+            key=lambda f: (f.match_date, f.kickoff_time or "", f.id),
+        )
+        other_list = sorted(
+            [f for f in filtered if f.status not in ("upcoming", "postponed")],
+            key=lambda f: (f.match_date, f.id),
+            reverse=True,
+        )
+        ordered = upcoming_list + other_list
+
+        return Response(
+            {
+                "status": "success",
+                "summary": summary,
+                "fixtures": [f.to_dict() for f in ordered],
+            },
+            status=status.HTTP_200_OK,
+        )
+
+    def post(self, request):
+        from datetime import date as date_cls
+        from .services import get_authenticated_cms_from_request
+
+        data = request.data if isinstance(request.data, dict) else {}
+        home_team_name = str(data.get("home_team_name") or "").strip()[:128]
+        away_team_name = str(data.get("away_team_name") or "").strip()[:128]
+        if not home_team_name or not away_team_name:
+            return Response(
+                {"error": "Both home_team_name and away_team_name are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+        if home_team_name.lower() == away_team_name.lower():
+            return Response(
+                {"error": "Home and away teams must be different."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        raw_date = str(data.get("match_date") or "").strip()
+        try:
+            match_date = date_cls.fromisoformat(raw_date)
+        except ValueError:
+            return Response(
+                {"error": "Valid match_date (YYYY-MM-DD) is required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        match_type = str(data.get("match_type") or "external").strip().lower()
+        if match_type not in ("external", "internal"):
+            match_type = "external"
+
+        age_group = str(data.get("age_group") or "all").strip().lower()
+        if age_group not in ("all", "u13", "u15", "u21", "wazae"):
+            age_group = "all"
+
+        st = str(data.get("status") or "upcoming").strip().lower()
+        if st not in ("upcoming", "completed", "postponed", "cancelled"):
+            st = "upcoming"
+
+        try:
+            home_score = max(0, int(data.get("home_score") or 0))
+            away_score = max(0, int(data.get("away_score") or 0))
+        except (TypeError, ValueError):
+            return Response({"error": "Scores must be non-negative integers."}, status=status.HTTP_400_BAD_REQUEST)
+
+        cms = get_authenticated_cms_from_request(request)
+        actor = getattr(cms, "username", "") or (
+            request.user.username if getattr(request, "user", None) and request.user.is_authenticated else "admin"
+        )
+
+        fixture = FriendlyFixture.objects.create(
+            match_type=match_type,
+            age_group=age_group,
+            title=str(data.get("title") or ("Internal Club Friendly" if match_type == "internal" else "Club Friendly")).strip()[:160],
+            home_team_name=home_team_name,
+            away_team_name=away_team_name,
+            home_team_id=str(data.get("home_team_id") or "").strip()[:64],
+            away_team_id=str(data.get("away_team_id") or "").strip()[:64],
+            match_date=match_date,
+            kickoff_time=str(data.get("kickoff_time") or "15:00").strip()[:16],
+            venue=str(data.get("venue") or "Thoome Pri.").strip()[:160],
+            referee=str(data.get("referee") or "").strip()[:128],
+            status=st,
+            home_score=home_score,
+            away_score=away_score,
+            events=_sanitize_friendly_events(data.get("events")),
+            notes=str(data.get("notes") or "").strip()[:2000],
+            created_by=actor[:128],
+        )
+
+        return Response(
+            {"status": "success", "fixture": fixture.to_dict()},
+            status=status.HTTP_201_CREATED,
+        )
+
+
+class FriendlyFixtureDetailAPIView(views.APIView):
+    """PATCH / DELETE /api/friendlies/<fixture_id>/ (CMS Admin only)."""
+
+    permission_classes = [ReadOnlyOrCMSAdmin]
+
+    def get(self, request, fixture_id):
+        fixture = FriendlyFixture.objects.filter(id=fixture_id).first()
+        if not fixture:
+            return Response({"error": "Friendly fixture not found."}, status=status.HTTP_404_NOT_FOUND)
+        return Response({"status": "success", "fixture": fixture.to_dict()}, status=status.HTTP_200_OK)
+
+    def patch(self, request, fixture_id):
+        from datetime import date as date_cls
+
+        fixture = FriendlyFixture.objects.filter(id=fixture_id).first()
+        if not fixture:
+            return Response({"error": "Friendly fixture not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        data = request.data if isinstance(request.data, dict) else {}
+
+        if "match_type" in data and str(data["match_type"]).strip().lower() in ("external", "internal"):
+            fixture.match_type = str(data["match_type"]).strip().lower()
+        if "age_group" in data and str(data["age_group"]).strip().lower() in ("all", "u13", "u15", "u21", "wazae"):
+            fixture.age_group = str(data["age_group"]).strip().lower()
+        if "title" in data:
+            fixture.title = str(data["title"] or "").strip()[:160]
+        if "home_team_name" in data and str(data["home_team_name"]).strip():
+            fixture.home_team_name = str(data["home_team_name"]).strip()[:128]
+        if "away_team_name" in data and str(data["away_team_name"]).strip():
+            fixture.away_team_name = str(data["away_team_name"]).strip()[:128]
+        if "home_team_id" in data:
+            fixture.home_team_id = str(data["home_team_id"] or "").strip()[:64]
+        if "away_team_id" in data:
+            fixture.away_team_id = str(data["away_team_id"] or "").strip()[:64]
+        if "match_date" in data and str(data["match_date"]).strip():
+            try:
+                fixture.match_date = date_cls.fromisoformat(str(data["match_date"]).strip())
+            except ValueError:
+                return Response({"error": "Invalid match_date format (YYYY-MM-DD)."}, status=status.HTTP_400_BAD_REQUEST)
+        if "kickoff_time" in data:
+            fixture.kickoff_time = str(data["kickoff_time"] or "").strip()[:16]
+        if "venue" in data:
+            fixture.venue = str(data["venue"] or "").strip()[:160]
+        if "referee" in data:
+            fixture.referee = str(data["referee"] or "").strip()[:128]
+        if "status" in data and str(data["status"]).strip().lower() in ("upcoming", "completed", "postponed", "cancelled"):
+            fixture.status = str(data["status"]).strip().lower()
+        if "home_score" in data:
+            try:
+                fixture.home_score = max(0, int(data["home_score"]))
+            except (TypeError, ValueError):
+                return Response({"error": "home_score must be a non-negative integer."}, status=status.HTTP_400_BAD_REQUEST)
+        if "away_score" in data:
+            try:
+                fixture.away_score = max(0, int(data["away_score"]))
+            except (TypeError, ValueError):
+                return Response({"error": "away_score must be a non-negative integer."}, status=status.HTTP_400_BAD_REQUEST)
+        if "events" in data:
+            fixture.events = _sanitize_friendly_events(data["events"])
+        if "notes" in data:
+            fixture.notes = str(data["notes"] or "").strip()[:2000]
+
+        fixture.save()
+        return Response({"status": "success", "fixture": fixture.to_dict()}, status=status.HTTP_200_OK)
+
+    def delete(self, request, fixture_id):
+        fixture = FriendlyFixture.objects.filter(id=fixture_id).first()
+        if not fixture:
+            return Response({"error": "Friendly fixture not found."}, status=status.HTTP_404_NOT_FOUND)
+        fixture.delete()
+        return Response({"status": "success", "deleted_id": fixture_id}, status=status.HTTP_200_OK)
+
 
 
 

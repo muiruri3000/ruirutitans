@@ -26,7 +26,7 @@ function getTodayIso() {
   return `${y}-${m}-${day}`;
 }
 
-function previewScore({ sprintDistanceM, sprintTimeS, endurance, passesAttempted, passesCompleted, positioning, defensiveAbility, tracking, coachability }) {
+function previewScore({ sprintDistanceM, sprintTimeS, endurance, passesAttempted, passesCompleted, positioning, defensiveAbility, tracking, tackling, coachability }) {
   const dist = Math.max(0, Number(sprintDistanceM) || 0);
   const timeS = Math.max(0, Number(sprintTimeS) || 0);
   const computedSpeed = dist > 0 && timeS > 0 ? Math.round(((dist / timeS) * 3.6) * 100) / 100 : 0;
@@ -41,6 +41,7 @@ function previewScore({ sprintDistanceM, sprintTimeS, endurance, passesAttempted
     Math.min(10, Math.max(0, Number(positioning) || 0)) * 10,
     Math.min(10, Math.max(0, Number(defensiveAbility) || 0)) * 10,
     Math.min(10, Math.max(0, Number(tracking) || 0)) * 10,
+    Math.min(10, Math.max(0, Number(tackling) || 0)) * 10,
     Math.min(10, Math.max(0, Number(coachability) || 0)) * 10,
   ];
   return {
@@ -68,23 +69,32 @@ export default function PracticesView({
   const [summary, setSummary] = useState(null);
   const [expandedPlayerPk, setExpandedPlayerPk] = useState(null);
 
-  // Daily Measurement Form
+  // Daily Measurement Form (supports 1 to 5 admin assessors averaged into one consolidated record)
+  const makeDefaultAssessorRow = useCallback(
+    (name = '', seed = null) => ({
+      assessor: name || cmsUser?.username || 'Admin 1',
+      sprintDistanceM: String(seed?.sprint_distance_m > 0 ? seed.sprint_distance_m : 30),
+      sprintTimeS: String(seed?.sprint_time_s > 0 ? seed.sprint_time_s : 4.2),
+      endurance: String(seed?.endurance ?? 7),
+      passesAttempted: String(seed?.passes_attempted || 30),
+      passesCompleted: String(seed?.passes_completed || 24),
+      positioning: String(seed?.positioning ?? 7),
+      defensiveAbility: String(seed?.defensive_ability ?? 7),
+      tracking: String(seed?.tracking ?? 7),
+      tackling: String(seed?.tackling ?? 7),
+      coachability: String(seed?.coachability ?? 8),
+      notes: '',
+    }),
+    [cmsUser]
+  );
+
   const [showForm, setShowForm] = useState(false);
   const [selectedPlayerPk, setSelectedPlayerPk] = useState('');
   const [dobInput, setDobInput] = useState('');
   const [sessionDate, setSessionDate] = useState(getTodayIso());
   const [sessionTitle, setSessionTitle] = useState('');
   const [attendanceStatus, setAttendanceStatus] = useState('present');
-  const [sprintDistanceM, setSprintDistanceM] = useState('30');
-  const [sprintTimeS, setSprintTimeS] = useState('4.2');
-  const [endurance, setEndurance] = useState('7');
-  const [passesAttempted, setPassesAttempted] = useState('30');
-  const [passesCompleted, setPassesCompleted] = useState('24');
-  const [positioning, setPositioning] = useState('7');
-  const [defensiveAbility, setDefensiveAbility] = useState('7');
-  const [tracking, setTracking] = useState('7');
-  const [coachability, setCoachability] = useState('8');
-  const [notes, setNotes] = useState('');
+  const [panelRows, setPanelRows] = useState(() => [makeDefaultAssessorRow()]);
   const [saving, setSaving] = useState(false);
 
   const loadPractices = useCallback(async () => {
@@ -119,46 +129,72 @@ export default function PracticesView({
     [players, selectedPlayerPk]
   );
 
-  const openFormForPlayer = (player = null) => {
+  const openFormForPlayer = (player = null, existingSession = null) => {
     setError('');
     setSuccessMsg('');
+    const baseAdmin = cmsUser?.username || 'Admin 1';
     if (player) {
       setSelectedPlayerPk(String(player.player_pk));
       setDobInput(player.date_of_birth || '');
-      if (player.latest) {
-        setSprintDistanceM(String(player.latest.sprint_distance_m > 0 ? player.latest.sprint_distance_m : 30));
-        setSprintTimeS(String(player.latest.sprint_time_s > 0 ? player.latest.sprint_time_s : 4.2));
-        setEndurance(String(player.latest.endurance));
-        setPassesAttempted(String(player.latest.passes_attempted || 30));
-        setPassesCompleted(String(player.latest.passes_completed || 24));
-        setPositioning(String(player.latest.positioning));
-        setDefensiveAbility(String(player.latest.defensive_ability));
-        setTracking(String(player.latest.tracking ?? 7));
-        setCoachability(String(player.latest.coachability));
+      const seed = existingSession || player.latest || null;
+      if (existingSession) {
+        const existingCount = existingSession.assessors_count || 1;
+        const alreadyUsed = (existingSession.assessors || []).map((a) => String(a).toLowerCase());
+        const suggestedName = alreadyUsed.includes(baseAdmin.toLowerCase())
+          ? `Admin ${Math.min(5, existingCount + 1)}`
+          : baseAdmin;
+        setSessionDate(existingSession.session_date || getTodayIso());
+        setSessionTitle(existingSession.session_title || '');
+        setPanelRows([makeDefaultAssessorRow(suggestedName, seed)]);
+      } else {
+        setSessionDate(getTodayIso());
+        setPanelRows([makeDefaultAssessorRow(baseAdmin, seed)]);
       }
-    } else if (!selectedPlayerPk && players.length > 0) {
-      setSelectedPlayerPk(String(players[0].player_pk));
-      setDobInput(players[0].date_of_birth || '');
+    } else {
+      if (!selectedPlayerPk && players.length > 0) {
+        setSelectedPlayerPk(String(players[0].player_pk));
+        setDobInput(players[0].date_of_birth || '');
+      }
+      setSessionDate(getTodayIso());
+      setPanelRows([makeDefaultAssessorRow(baseAdmin, null)]);
     }
-    setSessionDate(getTodayIso());
     setShowForm(true);
   };
 
-  const livePreview = useMemo(
-    () =>
-      previewScore({
-        sprintDistanceM,
-        sprintTimeS,
-        endurance,
-        passesAttempted,
-        passesCompleted,
-        positioning,
-        defensiveAbility,
-        tracking,
-        coachability,
-      }),
-    [sprintDistanceM, sprintTimeS, endurance, passesAttempted, passesCompleted, positioning, defensiveAbility, tracking, coachability]
-  );
+  const updatePanelRow = (idx, field, value) => {
+    setPanelRows((prev) => prev.map((row, i) => (i === idx ? { ...row, [field]: value } : row)));
+  };
+
+  const addPanelAssessor = () => {
+    setPanelRows((prev) => {
+      if (prev.length >= 5) return prev;
+      const last = prev[prev.length - 1];
+      return [
+        ...prev,
+        {
+          ...last,
+          assessor: `Admin ${prev.length + 1}`,
+          notes: '',
+        },
+      ];
+    });
+  };
+
+  const removePanelAssessor = (idx) => {
+    setPanelRows((prev) => (prev.length <= 1 ? prev : prev.filter((_, i) => i !== idx)));
+  };
+
+  const livePreview = useMemo(() => {
+    const rowPreviews = panelRows.map((row) => previewScore(row));
+    const n = rowPreviews.length || 1;
+    return {
+      count: n,
+      topSpeed: Math.round((rowPreviews.reduce((a, b) => a + b.topSpeed, 0) / n) * 100) / 100,
+      passingRate: Math.round((rowPreviews.reduce((a, b) => a + b.passingRate, 0) / n) * 10) / 10,
+      overall: Math.round((rowPreviews.reduce((a, b) => a + b.overall, 0) / n) * 10) / 10,
+      perRow: rowPreviews,
+    };
+  }, [panelRows]);
 
   const handleSave = async (e) => {
     e.preventDefault();
@@ -170,28 +206,34 @@ export default function PracticesView({
     setError('');
     setSuccessMsg('');
     try {
-      const res = await api.practices.create({
+      const payload = {
         player_pk: Number(selectedPlayerPk),
         date_of_birth: dobInput || undefined,
         session_date: sessionDate,
         session_title: sessionTitle.trim(),
         attendance_status: attendanceStatus,
-        sprint_distance_m: Number(sprintDistanceM),
-        sprint_time_s: Number(sprintTimeS),
-        endurance: Number(endurance),
-        passes_attempted: parseInt(passesAttempted, 10) || 0,
-        passes_completed: parseInt(passesCompleted, 10) || 0,
-        positioning: Number(positioning),
-        defensive_ability: Number(defensiveAbility),
-        tracking: Number(tracking),
-        coachability: Number(coachability),
-        notes: notes.trim(),
-      });
+        panel_assessments: panelRows.map((row, idx) => ({
+          assessor: (row.assessor || `Admin ${idx + 1}`).trim(),
+          sprint_distance_m: Number(row.sprintDistanceM),
+          sprint_time_s: Number(row.sprintTimeS),
+          endurance: Number(row.endurance),
+          passes_attempted: parseInt(row.passesAttempted, 10) || 0,
+          passes_completed: parseInt(row.passesCompleted, 10) || 0,
+          positioning: Number(row.positioning),
+          defensive_ability: Number(row.defensiveAbility),
+          tracking: Number(row.tracking),
+          tackling: Number(row.tackling),
+          coachability: Number(row.coachability),
+          notes: (row.notes || '').trim(),
+        })),
+      };
+      const res = await api.practices.create(payload);
       const updated = res.player_analytics;
+      const m = res.measurement;
+      const adminCount = m?.assessors_count || panelRows.length;
       setSuccessMsg(
-        `Saved ${updated?.name || 'player'} practice rating (${updated?.overall_score ?? livePreview.overall}/100).`
+        `Saved ${updated?.name || 'player'} consolidated score (${m?.overall_score ?? livePreview.overall}/100) averaged from ${adminCount}/5 admin${adminCount !== 1 ? 's' : ''}.`
       );
-      setNotes('');
       setSessionTitle('');
       setShowForm(false);
       if (updated?.player_pk) {
@@ -205,10 +247,10 @@ export default function PracticesView({
     }
   };
 
-  const handleDeleteMeasurement = async (measurementId) => {
+  const handleDeleteMeasurement = async (measurementId, assessor = '') => {
     try {
-      await api.practices.remove(measurementId);
-      setSuccessMsg('Practice entry deleted.');
+      await api.practices.remove(measurementId, assessor);
+      setSuccessMsg(assessor ? `Removed ${assessor}'s rating and recalculated player average.` : 'Practice entry deleted.');
       await loadPractices();
     } catch (err) {
       setError(err.message || 'Failed to delete entry.');
@@ -416,8 +458,13 @@ export default function PracticesView({
           }}
         >
           <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '10px' }}>
-            <div style={{ fontSize: '15px', fontWeight: 800, color: '#FF9500' }}>
-              Log Daily Practice Performance
+            <div>
+              <div style={{ fontSize: '15px', fontWeight: 800, color: '#FF9500' }}>
+                Log Daily Practice Performance (1–5 Admin Panel)
+              </div>
+              <div style={{ fontSize: '11.5px', color: '#8E8E93', marginTop: '2px' }}>
+                Add up to 5 admins now or let other admins submit later for the same date — scores are automatically averaged into one record for this player.
+              </div>
             </div>
             <div
               style={{
@@ -430,7 +477,8 @@ export default function PracticesView({
                 fontWeight: 800,
               }}
             >
-              Live Score Preview: {livePreview.overall}/100 · Speed: {livePreview.topSpeed} km/h · Passing: {livePreview.passingRate}%
+              {livePreview.count > 1 ? `Panel Avg (${livePreview.count}/5): ` : 'Live Score Preview: '}
+              {livePreview.overall}/100 · Speed: {livePreview.topSpeed} km/h · Passing: {livePreview.passingRate}%
             </div>
           </div>
 
@@ -492,67 +540,245 @@ export default function PracticesView({
             </div>
           </div>
 
-          {/* 7 Core Measurements */}
-          <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(175px, 1fr))', gap: '12px' }}>
-            <div>
-              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Sprint Distance (m) *</label>
-              <input type="number" step="0.5" min="1" max="2000" required className="form-input" value={sprintDistanceM} onChange={(e) => setSprintDistanceM(e.target.value)} />
+          {/* 1 to 5 Admin Assessor Score Cards */}
+          <div style={{ display: 'flex', flexDirection: 'column', gap: '12px' }}>
+            <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+              <span style={{ fontSize: '12px', fontWeight: 800, color: '#EBEBF5', textTransform: 'uppercase', letterSpacing: '0.05em' }}>
+                Admin Assessors ({panelRows.length} / 5)
+              </span>
+              <button
+                type="button"
+                onClick={addPanelAssessor}
+                disabled={panelRows.length >= 5}
+                style={{
+                  background: panelRows.length >= 5 ? '#2C2C2E' : 'rgba(90, 200, 250, 0.16)',
+                  color: panelRows.length >= 5 ? '#8E8E93' : '#5AC8FA',
+                  border: `1px solid ${panelRows.length >= 5 ? 'rgba(255,255,255,0.1)' : 'rgba(90, 200, 250, 0.45)'}`,
+                  borderRadius: '8px',
+                  padding: '6px 12px',
+                  fontSize: '12px',
+                  fontWeight: 800,
+                  cursor: panelRows.length >= 5 ? 'not-allowed' : 'pointer',
+                }}
+              >
+                {panelRows.length >= 5 ? 'Max 5 Admins Reached' : '+ Add Another Admin Assessor'}
+              </button>
             </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>
-                Sprint Time (s) → {livePreview.topSpeed} km/h *
-              </label>
-              <input type="number" step="0.01" min="0.1" max="600" required className="form-input" value={sprintTimeS} onChange={(e) => setSprintTimeS(e.target.value)} />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Endurance (1–10) *</label>
-              <input type="number" step="0.5" min="1" max="10" required className="form-input" value={endurance} onChange={(e) => setEndurance(e.target.value)} />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Passes Attempted *</label>
-              <input type="number" min="0" required className="form-input" value={passesAttempted} onChange={(e) => setPassesAttempted(e.target.value)} />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>
-                Passes Completed ({livePreview.passingRate}%) *
-              </label>
-              <input
-                type="number"
-                min="0"
-                max={passesAttempted || undefined}
-                required
-                className="form-input"
-                value={passesCompleted}
-                onChange={(e) => setPassesCompleted(e.target.value)}
-              />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Positioning (1–10) *</label>
-              <input type="number" step="0.5" min="1" max="10" required className="form-input" value={positioning} onChange={(e) => setPositioning(e.target.value)} />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Defensive Ability (1–10) *</label>
-              <input type="number" step="0.5" min="1" max="10" required className="form-input" value={defensiveAbility} onChange={(e) => setDefensiveAbility(e.target.value)} />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Tracking (1–10) *</label>
-              <input type="number" step="0.5" min="1" max="10" required className="form-input" value={tracking} onChange={(e) => setTracking(e.target.value)} />
-            </div>
-            <div>
-              <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Coachability (1–10) *</label>
-              <input type="number" step="0.5" min="1" max="10" required className="form-input" value={coachability} onChange={(e) => setCoachability(e.target.value)} />
-            </div>
-          </div>
 
-          <div>
-            <label style={{ display: 'block', fontSize: '11.5px', color: '#8E8E93', marginBottom: '4px' }}>Coach Notes / Observations</label>
-            <textarea
-              className="form-input"
-              rows={2}
-              value={notes}
-              onChange={(e) => setNotes(e.target.value)}
-              placeholder="Specific feedback, tactical notes, or conditioning observations…"
-            />
+            {panelRows.map((row, idx) => {
+              const rowPrev = livePreview.perRow?.[idx] || { topSpeed: 0, passingRate: 0, overall: 0 };
+              return (
+                <div
+                  key={idx}
+                  style={{
+                    background: '#121214',
+                    border: '1px solid rgba(255,255,255,0.1)',
+                    borderRadius: '12px',
+                    padding: '12px',
+                    display: 'flex',
+                    flexDirection: 'column',
+                    gap: '10px',
+                  }}
+                >
+                  <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', flexWrap: 'wrap', gap: '8px' }}>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flex: '1 1 220px' }}>
+                      <span
+                        style={{
+                          background: '#FF9500',
+                          color: '#16201B',
+                          fontWeight: 900,
+                          fontSize: '11px',
+                          padding: '2px 8px',
+                          borderRadius: '999px',
+                        }}
+                      >
+                        Admin {idx + 1}
+                      </span>
+                      <input
+                        type="text"
+                        required
+                        className="form-input"
+                        value={row.assessor}
+                        onChange={(e) => updatePanelRow(idx, 'assessor', e.target.value)}
+                        placeholder={`Admin ${idx + 1} name / username`}
+                        style={{ maxWidth: '240px', padding: '5px 10px', fontSize: '12.5px' }}
+                      />
+                    </div>
+                    <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
+                      <span style={{ fontSize: '12px', fontWeight: 800, color: '#30D158' }}>
+                        Score: {rowPrev.overall}/100
+                      </span>
+                      {panelRows.length > 1 && (
+                        <button
+                          type="button"
+                          onClick={() => removePanelAssessor(idx)}
+                          style={{
+                            background: 'rgba(255,69,58,0.15)',
+                            color: '#FF6961',
+                            border: '1px solid rgba(255,69,58,0.35)',
+                            borderRadius: '6px',
+                            padding: '3px 8px',
+                            fontSize: '11px',
+                            fontWeight: 800,
+                            cursor: 'pointer',
+                          }}
+                        >
+                          ✕ Remove
+                        </button>
+                      )}
+                    </div>
+                  </div>
+
+                  {/* 7 Core Measurements */}
+                  <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit, minmax(165px, 1fr))', gap: '10px' }}>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Sprint Distance (m) *</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="1"
+                        max="2000"
+                        required
+                        className="form-input"
+                        value={row.sprintDistanceM}
+                        onChange={(e) => updatePanelRow(idx, 'sprintDistanceM', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>
+                        Sprint Time (s) → {rowPrev.topSpeed} km/h *
+                      </label>
+                      <input
+                        type="number"
+                        step="0.01"
+                        min="0.1"
+                        max="600"
+                        required
+                        className="form-input"
+                        value={row.sprintTimeS}
+                        onChange={(e) => updatePanelRow(idx, 'sprintTimeS', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Endurance (1–10) *</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="1"
+                        max="10"
+                        required
+                        className="form-input"
+                        value={row.endurance}
+                        onChange={(e) => updatePanelRow(idx, 'endurance', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Passes Attempted *</label>
+                      <input
+                        type="number"
+                        min="0"
+                        required
+                        className="form-input"
+                        value={row.passesAttempted}
+                        onChange={(e) => updatePanelRow(idx, 'passesAttempted', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>
+                        Passes Completed ({rowPrev.passingRate}%) *
+                      </label>
+                      <input
+                        type="number"
+                        min="0"
+                        max={row.passesAttempted || undefined}
+                        required
+                        className="form-input"
+                        value={row.passesCompleted}
+                        onChange={(e) => updatePanelRow(idx, 'passesCompleted', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Positioning (1–10) *</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="1"
+                        max="10"
+                        required
+                        className="form-input"
+                        value={row.positioning}
+                        onChange={(e) => updatePanelRow(idx, 'positioning', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Defensive Ability (1–10) *</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="1"
+                        max="10"
+                        required
+                        className="form-input"
+                        value={row.defensiveAbility}
+                        onChange={(e) => updatePanelRow(idx, 'defensiveAbility', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Tracking (1–10) *</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="1"
+                        max="10"
+                        required
+                        className="form-input"
+                        value={row.tracking}
+                        onChange={(e) => updatePanelRow(idx, 'tracking', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Tackling (1–10) *</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="1"
+                        max="10"
+                        required
+                        className="form-input"
+                        value={row.tackling}
+                        onChange={(e) => updatePanelRow(idx, 'tackling', e.target.value)}
+                      />
+                    </div>
+                    <div>
+                      <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>Coachability (1–10) *</label>
+                      <input
+                        type="number"
+                        step="0.5"
+                        min="1"
+                        max="10"
+                        required
+                        className="form-input"
+                        value={row.coachability}
+                        onChange={(e) => updatePanelRow(idx, 'coachability', e.target.value)}
+                      />
+                    </div>
+                  </div>
+
+                  <div>
+                    <label style={{ display: 'block', fontSize: '11px', color: '#8E8E93', marginBottom: '3px' }}>
+                      Notes from {row.assessor || `Admin ${idx + 1}`}
+                    </label>
+                    <input
+                      type="text"
+                      className="form-input"
+                      value={row.notes}
+                      onChange={(e) => updatePanelRow(idx, 'notes', e.target.value)}
+                      placeholder="Specific feedback, tactical notes, or conditioning observations…"
+                    />
+                  </div>
+                </div>
+              );
+            })}
           </div>
 
           <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '8px' }}>
@@ -564,7 +790,7 @@ export default function PracticesView({
               Cancel
             </button>
             <button type="submit" disabled={saving} className="stat-btn" style={{ background: '#30D158', color: '#16201B', fontWeight: 800, padding: '8px 18px' }}>
-              {saving ? 'Saving…' : 'Save Daily Rating'}
+              {saving ? 'Saving…' : panelRows.length > 1 ? `Save Averaged Rating (${panelRows.length} Admins)` : 'Save Daily Rating'}
             </button>
           </div>
         </form>
@@ -704,6 +930,7 @@ export default function PracticesView({
                       { k: 'positioning', label: 'Positioning', val: `${latest.positioning}/10` },
                       { k: 'defensive_ability', label: 'Defense', val: `${latest.defensive_ability}/10` },
                       { k: 'tracking', label: 'Tracking', val: `${latest.tracking}/10` },
+                      { k: 'tackling', label: 'Tackling', val: `${latest.tackling ?? 5}/10` },
                       { k: 'coachability', label: 'Coachability', val: `${latest.coachability}/10` },
                     ].map((m) => {
                       const d = p.deltas_vs_previous?.[m.k];
@@ -792,51 +1019,139 @@ export default function PracticesView({
                           <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.1)', color: '#8E8E93', textAlign: 'left' }}>
                             <th style={{ padding: '6px 8px' }}>Date</th>
                             <th style={{ padding: '6px 8px' }}>Focus</th>
+                            <th style={{ padding: '6px 8px' }}>Admins</th>
                             <th style={{ padding: '6px 8px' }}>Speed</th>
                             <th style={{ padding: '6px 8px' }}>Endur.</th>
                             <th style={{ padding: '6px 8px' }}>Passing</th>
                             <th style={{ padding: '6px 8px' }}>Pos.</th>
                             <th style={{ padding: '6px 8px' }}>Def.</th>
                             <th style={{ padding: '6px 8px' }}>Track.</th>
+                            <th style={{ padding: '6px 8px' }}>Tack.</th>
                             <th style={{ padding: '6px 8px' }}>Coach.</th>
                             <th style={{ padding: '6px 8px' }}>Overall</th>
                             <th style={{ padding: '6px 8px' }}></th>
                           </tr>
                         </thead>
                         <tbody>
-                          {[...(p.history || [])].reverse().map((h) => (
-                            <tr key={h.id} style={{ borderBottom: '1px solid rgba(255,255,255,0.05)' }}>
-                              <td style={{ padding: '6px 8px', color: '#FFFFFF', whiteSpace: 'nowrap' }}>{h.session_date}</td>
-                              <td style={{ padding: '6px 8px', color: '#C7C7CC' }}>{h.session_title || h.notes || 'Daily Session'}</td>
-                              <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>
-                                {h.top_speed} km/h {h.sprint_distance_m > 0 && h.sprint_time_s > 0 ? `(${h.sprint_distance_m}m/${h.sprint_time_s}s)` : ''}
-                              </td>
-                              <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.endurance}</td>
-                              <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>
-                                {h.passing_rate}% {h.passes_attempted > 0 ? `(${h.passes_completed}/${h.passes_attempted})` : ''}
-                              </td>
-                              <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.positioning}</td>
-                              <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.defensive_ability}</td>
-                              <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.tracking}</td>
-                              <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.coachability}</td>
-                              <td style={{ padding: '6px 8px', fontWeight: 800, color: '#30D158' }}>{h.overall_score}</td>
-                              <td style={{ padding: '6px 8px', textAlign: 'right' }}>
-                                <button
-                                  type="button"
-                                  onClick={() => handleDeleteMeasurement(h.id)}
-                                  style={{
-                                    background: 'none',
-                                    border: 'none',
-                                    color: '#FF453A',
-                                    fontSize: '11.5px',
-                                    cursor: 'pointer',
-                                  }}
-                                >
-                                  Delete
-                                </button>
-                              </td>
-                            </tr>
-                          ))}
+                          {[...(p.history || [])].reverse().map((h) => {
+                            const panelList = Array.isArray(h.panel_assessments) ? h.panel_assessments : [];
+                            const adminCount = h.assessors_count || panelList.length || 1;
+                            const maxAdmins = h.max_assessors || 5;
+                            return (
+                              <React.Fragment key={h.id}>
+                                <tr style={{ borderBottom: panelList.length > 1 ? 'none' : '1px solid rgba(255,255,255,0.05)' }}>
+                                  <td style={{ padding: '6px 8px', color: '#FFFFFF', whiteSpace: 'nowrap' }}>{h.session_date}</td>
+                                  <td style={{ padding: '6px 8px', color: '#C7C7CC' }}>{h.session_title || h.notes || 'Daily Session'}</td>
+                                  <td style={{ padding: '6px 8px', whiteSpace: 'nowrap' }}>
+                                    <span
+                                      style={{
+                                        fontSize: '11px',
+                                        fontWeight: 800,
+                                        padding: '2px 7px',
+                                        borderRadius: '999px',
+                                        background: adminCount > 1 ? 'rgba(90,200,250,0.18)' : 'rgba(255,255,255,0.08)',
+                                        color: adminCount > 1 ? '#5AC8FA' : '#C7C7CC',
+                                      }}
+                                    >
+                                      {adminCount > 1 ? `👥 ${adminCount}/${maxAdmins} Avg` : `👤 1/${maxAdmins}`}
+                                    </span>
+                                  </td>
+                                  <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>
+                                    {h.top_speed} km/h {h.sprint_distance_m > 0 && h.sprint_time_s > 0 ? `(${h.sprint_distance_m}m/${h.sprint_time_s}s)` : ''}
+                                  </td>
+                                  <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.endurance}</td>
+                                  <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>
+                                    {h.passing_rate}% {h.passes_attempted > 0 ? `(${h.passes_completed}/${h.passes_attempted})` : ''}
+                                  </td>
+                                  <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.positioning}</td>
+                                  <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.defensive_ability}</td>
+                                  <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.tracking}</td>
+                                  <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.tackling ?? 5}</td>
+                                  <td style={{ padding: '6px 8px', color: '#E5E5EA' }}>{h.coachability}</td>
+                                  <td style={{ padding: '6px 8px', fontWeight: 800, color: '#30D158' }}>{h.overall_score}</td>
+                                  <td style={{ padding: '6px 8px', textAlign: 'right', whiteSpace: 'nowrap' }}>
+                                    {adminCount < maxAdmins && (
+                                      <button
+                                        type="button"
+                                        onClick={() => openFormForPlayer(p, h)}
+                                        style={{
+                                          background: 'rgba(90,200,250,0.14)',
+                                          border: '1px solid rgba(90,200,250,0.35)',
+                                          color: '#5AC8FA',
+                                          borderRadius: '6px',
+                                          padding: '2px 7px',
+                                          fontSize: '11px',
+                                          fontWeight: 800,
+                                          cursor: 'pointer',
+                                          marginRight: '8px',
+                                        }}
+                                      >
+                                        + Admin
+                                      </button>
+                                    )}
+                                    <button
+                                      type="button"
+                                      onClick={() => handleDeleteMeasurement(h.id)}
+                                      style={{
+                                        background: 'none',
+                                        border: 'none',
+                                        color: '#FF453A',
+                                        fontSize: '11.5px',
+                                        cursor: 'pointer',
+                                      }}
+                                    >
+                                      Delete
+                                    </button>
+                                  </td>
+                                </tr>
+                                {panelList.length > 1 && (
+                                  <tr style={{ borderBottom: '1px solid rgba(255,255,255,0.06)', background: 'rgba(255,255,255,0.02)' }}>
+                                    <td colSpan={13} style={{ padding: '6px 10px 8px' }}>
+                                      <div style={{ display: 'flex', flexWrap: 'wrap', gap: '6px', alignItems: 'center' }}>
+                                        <span style={{ fontSize: '10.5px', fontWeight: 800, color: '#8E8E93', textTransform: 'uppercase' }}>
+                                          Admin Panel Breakdown:
+                                        </span>
+                                        {panelList.map((entry) => (
+                                          <span
+                                            key={entry.assessor}
+                                            style={{
+                                              display: 'inline-flex',
+                                              alignItems: 'center',
+                                              gap: '5px',
+                                              background: '#1C1C1E',
+                                              border: '1px solid rgba(255,255,255,0.1)',
+                                              borderRadius: '999px',
+                                              padding: '2px 8px',
+                                              fontSize: '11px',
+                                              color: '#E5E5EA',
+                                            }}
+                                          >
+                                            <strong style={{ color: '#5AC8FA' }}>{entry.assessor}</strong>: {entry.overall_score}/100
+                                            <button
+                                              type="button"
+                                              title={`Remove ${entry.assessor}'s score`}
+                                              onClick={() => handleDeleteMeasurement(h.id, entry.assessor)}
+                                              style={{
+                                                background: 'none',
+                                                border: 'none',
+                                                color: '#FF6961',
+                                                cursor: 'pointer',
+                                                padding: '0 2px',
+                                                fontSize: '11px',
+                                                fontWeight: 900,
+                                              }}
+                                            >
+                                              ×
+                                            </button>
+                                          </span>
+                                        ))}
+                                      </div>
+                                    </td>
+                                  </tr>
+                                )}
+                              </React.Fragment>
+                            );
+                          })}
                         </tbody>
                       </table>
                     </div>

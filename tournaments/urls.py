@@ -64,6 +64,8 @@ from .views import (
     PracticeDashboardAPIView,
     PracticeMeasurementDetailAPIView,
     UltimateTeamAPIView,
+    FriendlyFixtureListCreateAPIView,
+    FriendlyFixtureDetailAPIView,
 )
 
 app_name = "tournaments"
@@ -144,6 +146,8 @@ urlpatterns = [
     path("api/admin/practices/", PracticeDashboardAPIView.as_view(), name="api_admin_practices"),
     path("api/admin/practices/<int:measurement_id>/", PracticeMeasurementDetailAPIView.as_view(), name="api_admin_practice_detail"),
     path("api/admin/ultimate-team/", UltimateTeamAPIView.as_view(), name="api_admin_ultimate_team"),
+    path("api/friendlies/", FriendlyFixtureListCreateAPIView.as_view(), name="api_friendlies"),
+    path("api/friendlies/<int:fixture_id>/", FriendlyFixtureDetailAPIView.as_view(), name="api_friendly_detail"),
 ]
 
 

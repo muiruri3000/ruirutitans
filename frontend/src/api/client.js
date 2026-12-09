@@ -1360,8 +1360,9 @@ export const api = {
       }
       return await res.json();
     },
-    async remove(measurementId) {
-      const res = await fetch(`/api/admin/practices/${encodeURIComponent(measurementId)}/`, {
+    async remove(measurementId, assessor = "") {
+      const qs = assessor ? `?assessor=${encodeURIComponent(assessor)}` : "";
+      const res = await fetch(`/api/admin/practices/${encodeURIComponent(measurementId)}/${qs}`, {
         method: "DELETE",
         headers: defaultHeaders(),
       });
@@ -1406,6 +1407,59 @@ export const api = {
       if (!res.ok) {
         const err = await res.json().catch(() => ({}));
         throw new Error(err.error || `Failed to build Ultimate Team: ${res.status}`);
+      }
+      return await res.json();
+    },
+  },
+
+  friendlies: {
+    async list({ matchType = "all", ageGroup = "all", status = "all" } = {}) {
+      const params = new URLSearchParams();
+      if (matchType && matchType !== "all") params.set("match_type", matchType);
+      if (ageGroup && ageGroup !== "all") params.set("age_group", ageGroup);
+      if (status && status !== "all") params.set("status", status);
+      const qs = params.toString() ? `?${params.toString()}` : "";
+      const res = await fetch(`/api/friendlies/${qs}`, {
+        headers: defaultHeaders(),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to load friendly fixtures: ${res.status}`);
+      }
+      return await res.json();
+    },
+    async create(payload) {
+      const res = await fetch("/api/friendlies/", {
+        method: "POST",
+        headers: defaultHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to schedule friendly fixture: ${res.status}`);
+      }
+      return await res.json();
+    },
+    async update(fixtureId, payload) {
+      const res = await fetch(`/api/friendlies/${encodeURIComponent(fixtureId)}/`, {
+        method: "PATCH",
+        headers: defaultHeaders(),
+        body: JSON.stringify(payload),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to update friendly fixture: ${res.status}`);
+      }
+      return await res.json();
+    },
+    async remove(fixtureId) {
+      const res = await fetch(`/api/friendlies/${encodeURIComponent(fixtureId)}/`, {
+        method: "DELETE",
+        headers: defaultHeaders(),
+      });
+      if (!res.ok) {
+        const err = await res.json().catch(() => ({}));
+        throw new Error(err.error || `Failed to delete friendly fixture: ${res.status}`);
       }
       return await res.json();
     },
