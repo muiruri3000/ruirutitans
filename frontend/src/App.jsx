@@ -5,6 +5,7 @@ import TableView from './components/TableView';
 import FixturesView, { compareFixturesByDate, getFixtureDateSortValue } from './components/FixturesView';
 import ThemeFloatingToggle from './components/ThemeFloatingToggle';
 import { openCategoryFixturesResultsPDF } from './utils/pdfExport';
+import { formatFriendlyDate } from './utils/friendlyDate';
 import { api, sanitizeExMilitaryFixtures } from './api/client';
 import { DEFAULT_TITANS_STATE, CORE_FIVE_TEAMS } from './data/defaultState';
 
@@ -4577,14 +4578,7 @@ export default function App() {
                                 VS
                               </span>
                               <div style={{ fontSize: '9.5px', color: '#FF9500', marginTop: '2px', fontWeight: 600 }}>
-                                {(() => {
-                                  const parts = String(fr.match_date || '').split('-').map(Number);
-                                  const dayLabel =
-                                    parts.length === 3 && !parts.some(Number.isNaN)
-                                      ? new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString('en-US', { weekday: 'short' })
-                                      : fr.match_date || 'TBD';
-                                  return `${dayLabel}${fr.kickoff_time ? ` · ${fr.kickoff_time}` : ''}`;
-                                })()}
+                                {`${formatFriendlyDate(fr.match_date)}${fr.kickoff_time ? ` · ${fr.kickoff_time}` : ''}`}
                               </div>
                             </div>
                             <div style={{ flex: 1, display: 'flex', alignItems: 'center', justifyContent: 'flex-end', gap: '7px', textAlign: 'right' }}>
@@ -4919,6 +4913,7 @@ export default function App() {
           <FriendliesView
             categories={data.categories}
             cmsUser={cmsUser}
+            canManageFixtures={canManageFixtures}
           />
         )}
 

@@ -2,6 +2,7 @@ import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { compareFixturesByDate } from './FixturesView';
 import VisitorReactionsSection from './VisitorReactionsSection';
 import { api } from '../api/client';
+import { formatFriendlyDate } from '../utils/friendlyDate';
 
 const JERSEY_ROWS = [
   {
@@ -655,6 +656,73 @@ export default function ClubHomeView({
   const [qfSaving, setQfSaving] = useState(false);
   const [qfFeedback, setQfFeedback] = useState(null);
 
+  // Inline Edit / Move Date state for Friendly cards right on the Homepage
+  const [editingFriendlyId, setEditingFriendlyId] = useState(null);
+  const [editingFriendlyMode, setEditingFriendlyMode] = useState('move'); // 'move' | 'edit'
+  const [efHome, setEfHome] = useState('');
+  const [efAway, setEfAway] = useState('');
+  const [efTitle, setEfTitle] = useState('');
+  const [efDate, setEfDate] = useState('');
+  const [efTime, setEfTime] = useState('');
+  const [efVenue, setEfVenue] = useState('');
+  const [efSaving, setEfSaving] = useState(false);
+
+  const openHomepageFriendlyEditor = (fr, mode = 'move') => {
+    setQfFeedback(null);
+    setEditingFriendlyId(fr.id);
+    setEditingFriendlyMode(mode);
+    setEfHome(fr.home_team_name || '');
+    setEfAway(fr.away_team_name || '');
+    setEfTitle(fr.title || '');
+    setEfDate(fr.match_date || '');
+    setEfTime(fr.kickoff_time || '');
+    setEfVenue(fr.venue || 'Thoome Pri.');
+  };
+
+  const handleSaveHomepageFriendlyEdit = async (friendlyId) => {
+    if (!efDate) {
+      setQfFeedback({ type: 'error', text: 'Please pick a valid match date.' });
+      return;
+    }
+    if (editingFriendlyMode === 'edit' && (!efHome.trim() || !efAway.trim())) {
+      setQfFeedback({ type: 'error', text: 'Both Home and Away team names are required.' });
+      return;
+    }
+    setEfSaving(true);
+    setQfFeedback(null);
+    try {
+      const payload =
+        editingFriendlyMode === 'move'
+          ? {
+              match_date: efDate,
+              kickoff_time: efTime.trim(),
+              venue: efVenue.trim() || 'Thoome Pri.',
+            }
+          : {
+              home_team_name: efHome.trim(),
+              away_team_name: efAway.trim(),
+              title: efTitle.trim() || 'Club Friendly',
+              match_date: efDate,
+              kickoff_time: efTime.trim(),
+              venue: efVenue.trim() || 'Thoome Pri.',
+            };
+      await api.friendlies.update(friendlyId, payload);
+      await loadUpcomingFriendlies();
+      setEditingFriendlyId(null);
+      setQfFeedback({
+        type: 'success',
+        text:
+          editingFriendlyMode === 'move'
+            ? `Moved fixture to ${formatFriendlyDate(efDate)}${efTime.trim() ? ` · ${efTime.trim()}` : ''}.`
+            : 'Friendly fixture updated.',
+      });
+    } catch (err) {
+      setQfFeedback({ type: 'error', text: err.message || 'Could not update fixture.' });
+    } finally {
+      setEfSaving(false);
+    }
+  };
+
   const loadUpcomingFriendlies = useCallback(async () => {
     try {
       const res = await api.friendlies.list({ status: 'upcoming' });
@@ -807,15 +875,12 @@ export default function ClubHomeView({
     // Merge upcoming FriendlyFixture records (external -> 'friendly', internal -> 'internal')
     (dbFriendlies || []).forEach((fr) => {
       const catKey = fr.match_type === 'internal' ? 'internal' : 'friendly';
-      const parts = String(fr.match_date || '').split('-').map(Number);
-      const dayLabel =
-        parts.length === 3 && !parts.some(Number.isNaN)
-          ? new Date(parts[0], parts[1] - 1, parts[2]).toLocaleDateString('en-US', { weekday: 'short' })
-          : fr.match_date || 'Upcoming';
+      const dayLabel = formatFriendlyDate(fr.match_date);
       const dateStr = fr.kickoff_time ? `${dayLabel} · ${fr.kickoff_time}` : dayLabel;
       list.push({
         id: `FR-${fr.id}`,
         friendlyId: fr.id,
+        friendlyObj: fr,
         category: catKey,
         title: fr.title || 'Club Friendly',
         home: fr.home_team_name,
@@ -1943,31 +2008,175 @@ export default function ClubHomeView({
                       )}
                     </div>
 
-                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px' }}>
+                    <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', gap: '6px', flexWrap: 'wrap' }}>
                       {fix.venue ? (
                         <div style={{ fontSize: '10.5px', color: '#8E8E93' }}>
                           📍 {fix.venue}
                         </div>
                       ) : <span />}
                       {canAddFixtures && (fix.friendlyId || fix.isCustomHomepage) && (
-                        <button
-                          type="button"
-                          onClick={() => handleQuickDeleteFixture(fix)}
-                          title="Remove fixture"
-                          style={{
-                            background: 'none',
-                            border: 'none',
-                            color: '#FF453A',
-                            fontSize: '11px',
-                            fontWeight: 700,
-                            cursor: 'pointer',
-                            padding: '0 4px',
-                          }}
-                        >
-                          Remove
-                        </button>
+                        <div style={{ display: 'flex', alignItems: 'center', gap: '6px' }}>
+                          {fix.friendlyObj && (
+                            <>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  editingFriendlyId === fix.friendlyId && editingFriendlyMode === 'move'
+                                    ? setEditingFriendlyId(null)
+                                    : openHomepageFriendlyEditor(fix.friendlyObj, 'move')
+                                }
+                                style={{
+                                  background: 'rgba(90, 200, 250, 0.14)',
+                                  border: '1px solid rgba(90, 200, 250, 0.35)',
+                                  color: '#5AC8FA',
+                                  borderRadius: '6px',
+                                  fontSize: '10.5px',
+                                  fontWeight: 800,
+                                  cursor: 'pointer',
+                                  padding: '2px 7px',
+                                }}
+                              >
+                                📅 Move Date
+                              </button>
+                              <button
+                                type="button"
+                                onClick={() =>
+                                  editingFriendlyId === fix.friendlyId && editingFriendlyMode === 'edit'
+                                    ? setEditingFriendlyId(null)
+                                    : openHomepageFriendlyEditor(fix.friendlyObj, 'edit')
+                                }
+                                style={{
+                                  background: 'rgba(255, 149, 0, 0.14)',
+                                  border: '1px solid rgba(255, 149, 0, 0.35)',
+                                  color: '#FF9500',
+                                  borderRadius: '6px',
+                                  fontSize: '10.5px',
+                                  fontWeight: 800,
+                                  cursor: 'pointer',
+                                  padding: '2px 7px',
+                                }}
+                              >
+                                ✎ Edit
+                              </button>
+                            </>
+                          )}
+                          <button
+                            type="button"
+                            onClick={() => handleQuickDeleteFixture(fix)}
+                            title="Remove fixture"
+                            style={{
+                              background: 'none',
+                              border: 'none',
+                              color: '#FF453A',
+                              fontSize: '11px',
+                              fontWeight: 700,
+                              cursor: 'pointer',
+                              padding: '0 4px',
+                            }}
+                          >
+                            Remove
+                          </button>
+                        </div>
                       )}
                     </div>
+
+                    {canAddFixtures && fix.friendlyId && editingFriendlyId === fix.friendlyId && (
+                      <div
+                        style={{
+                          marginTop: '6px',
+                          padding: '10px',
+                          borderRadius: '8px',
+                          background: '#18181B',
+                          border: '1px solid rgba(90, 200, 250, 0.3)',
+                          display: 'flex',
+                          flexDirection: 'column',
+                          gap: '8px',
+                        }}
+                      >
+                        {editingFriendlyMode === 'edit' && (
+                          <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                            <input
+                              className="form-input"
+                              value={efHome}
+                              onChange={(e) => setEfHome(e.target.value)}
+                              placeholder="Home Team"
+                              style={{ padding: '6px 8px', fontSize: '11.5px' }}
+                            />
+                            <input
+                              className="form-input"
+                              value={efAway}
+                              onChange={(e) => setEfAway(e.target.value)}
+                              placeholder="Away Team"
+                              style={{ padding: '6px 8px', fontSize: '11.5px' }}
+                            />
+                            <input
+                              className="form-input"
+                              value={efTitle}
+                              onChange={(e) => setEfTitle(e.target.value)}
+                              placeholder="Match Title"
+                              style={{ gridColumn: '1 / -1', padding: '6px 8px', fontSize: '11.5px' }}
+                            />
+                          </div>
+                        )}
+                        <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: '6px' }}>
+                          <input
+                            type="date"
+                            className="form-input"
+                            value={efDate}
+                            onChange={(e) => setEfDate(e.target.value)}
+                            style={{ padding: '6px 8px', fontSize: '11.5px' }}
+                          />
+                          <input
+                            className="form-input"
+                            value={efTime}
+                            onChange={(e) => setEfTime(e.target.value)}
+                            placeholder="15:00"
+                            style={{ padding: '6px 8px', fontSize: '11.5px' }}
+                          />
+                          <input
+                            className="form-input"
+                            value={efVenue}
+                            onChange={(e) => setEfVenue(e.target.value)}
+                            placeholder="Venue"
+                            style={{ gridColumn: '1 / -1', padding: '6px 8px', fontSize: '11.5px' }}
+                          />
+                        </div>
+                        <div style={{ display: 'flex', justifyContent: 'flex-end', gap: '6px' }}>
+                          <button
+                            type="button"
+                            onClick={() => setEditingFriendlyId(null)}
+                            style={{
+                              background: 'transparent',
+                              border: '1px solid rgba(255,255,255,0.15)',
+                              color: '#AEAEB2',
+                              borderRadius: '6px',
+                              padding: '5px 10px',
+                              fontSize: '11px',
+                              cursor: 'pointer',
+                            }}
+                          >
+                            Cancel
+                          </button>
+                          <button
+                            type="button"
+                            disabled={efSaving}
+                            onClick={() => handleSaveHomepageFriendlyEdit(fix.friendlyId)}
+                            style={{
+                              background: '#30D158',
+                              color: '#16201B',
+                              border: 'none',
+                              borderRadius: '6px',
+                              padding: '5px 12px',
+                              fontSize: '11px',
+                              fontWeight: 900,
+                              cursor: 'pointer',
+                            }}
+                          >
+                            {efSaving ? 'Saving…' : editingFriendlyMode === 'move' ? 'Save Date' : 'Save Changes'}
+                          </button>
+                        </div>
+                      </div>
+                    )}
                   </div>
                 );
               })

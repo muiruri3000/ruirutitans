@@ -1,5 +1,6 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
 import { api } from '../api/client';
+import { formatFriendlyDate } from '../utils/friendlyDate';
 
 const AGE_GROUP_OPTIONS = [
   { key: 'all', label: 'Senior / Open', squad: 'Ruiru Titans FC', color: '#FF9500' },
@@ -31,18 +32,15 @@ function getTodayIso() {
 }
 
 function formatDateNice(iso) {
-  if (!iso) return 'TBD';
-  const parts = iso.split('-').map(Number);
-  if (parts.length !== 3 || parts.some(Number.isNaN)) return iso;
-  const dt = new Date(parts[0], parts[1] - 1, parts[2]);
-  return dt.toLocaleDateString('en-US', { weekday: 'short' });
+  return formatFriendlyDate(iso);
 }
 
 export default function FriendliesView({
   categories = {},
   cmsUser = null,
+  canManageFixtures = false,
 }) {
-  const isAdmin = Boolean(cmsUser);
+  const isAdmin = Boolean(cmsUser || canManageFixtures);
 
   // Deduplicated list of internal club teams across categories
   const internalTeams = useMemo(() => {
