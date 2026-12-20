@@ -20,7 +20,7 @@ spec:
         - name: ghcr-secret
       containers:
         - name: frontend
-          image: ghcr.io/muiruri3000/ruirutitans-frontend:38d948ca2d4ff5714c0b6a193944889bd9c08ff0
+          image: ghcr.io/muiruri3000/ruirutitans-frontend:08d53a14288699948d313524d07ceaeb35f30978
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false

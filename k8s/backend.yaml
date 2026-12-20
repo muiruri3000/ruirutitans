@@ -24,7 +24,7 @@ spec:
         fsGroup: 1000
       containers:
         - name: backend
-          image: ghcr.io/muiruri3000/ruirutitans-backend:38d948ca2d4ff5714c0b6a193944889bd9c08ff0
+          image: ghcr.io/muiruri3000/ruirutitans-backend:08d53a14288699948d313524d07ceaeb35f30978
           imagePullPolicy: IfNotPresent
           securityContext:
             runAsNonRoot: true
