@@ -3,6 +3,8 @@ name: Build, Publish & Deploy to K3s
 on:
   push:
     branches: [ main ]
+    paths-ignore:
+      - "k8s/**"
   workflow_dispatch:
     inputs:
       dry_run:
@@ -12,7 +14,7 @@ on:
         type: boolean
 
 permissions:
-  contents: read
+  contents: write
   packages: write
 
 concurrency:
@@ -132,6 +134,20 @@ jobs:
           ${{ steps.repo_slug.outputs.IMAGE_PREFIX }}/ruirutitans-frontend:latest
         cache-from: type=gha
         cache-to: type=gha,mode=max
+
+    - name: Bump image tags in k8s/ for Argo CD
+      if: github.ref == 'refs/heads/main' && (github.event_name != 'workflow_dispatch' || !inputs.dry_run)
+      run: |
+        sed -i "s|image: ghcr.io/muiruri3000/ruirutitans-backend:.*|image: ghcr.io/muiruri3000/ruirutitans-backend:${{ github.sha }}|" k8s/backend.yaml
+        sed -i "s|image: ghcr.io/muiruri3000/ruirutitans-frontend:.*|image: ghcr.io/muiruri3000/ruirutitans-frontend:${{ github.sha }}|" k8s/frontend.yaml
+        git config user.name "github-actions[bot]"
+        git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+        if ! git diff --quiet k8s/; then
+          git add k8s/backend.yaml k8s/frontend.yaml
+          git commit -m "chore(gitops): bump ruirutitans images to ${{ github.sha }} [skip ci]"
+          git pull --rebase origin main
+          git push origin main
+        fi
 
   deploy:
     name: Deploy to K3s Cluster
