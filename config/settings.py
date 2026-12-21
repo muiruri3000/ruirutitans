@@ -123,6 +123,7 @@ INSTALLED_APPS = [
 ]
 
 MIDDLEWARE = [
+    "tournaments.metrics.InternalMetricsMiddleware",
     "django.middleware.security.SecurityMiddleware",
     *(
         ["whitenoise.middleware.WhiteNoiseMiddleware"]

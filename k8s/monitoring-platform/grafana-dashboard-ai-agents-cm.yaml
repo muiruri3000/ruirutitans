@@ -1,0 +1,128 @@
+# Auto-provisioned Grafana Dashboard ConfigMap for ALL AI & MCP apps on k3s.
+# Grafana's kube-prometheus-stack sidecar watches ConfigMaps with label `grafana_dashboard: "1"`.
+# Apply once to `monitoring`:
+#   kubectl apply -f k8s/monitoring-platform/grafana-dashboard-ai-agents-cm.yaml
+apiVersion: v1
+kind: ConfigMap
+metadata:
+  name: grafana-dashboard-ai-agents
+  namespace: monitoring
+  labels:
+    grafana_dashboard: "1"
+    app.kubernetes.io/part-of: ai-observability-platform
+data:
+  ai-agents-observability.json: |
+    {
+      "title": "Platform AI Agents & MCP Observability",
+      "uid": "platform-ai-agents-obs",
+      "schemaVersion": 39,
+      "version": 1,
+      "refresh": "30s",
+      "tags": ["ai", "mcp", "observability", "multi-app"],
+      "templating": {
+        "list": [
+          {
+            "name": "app",
+            "label": "App",
+            "type": "query",
+            "datasource": { "type": "prometheus", "uid": "prometheus" },
+            "query": "label_values(ai_requests_total, app)",
+            "includeAll": true,
+            "multi": true,
+            "current": { "text": "All", "value": "$__all" }
+          },
+          {
+            "name": "tenant",
+            "label": "Tenant",
+            "type": "query",
+            "datasource": { "type": "prometheus", "uid": "prometheus" },
+            "query": "label_values(ai_requests_total{app=~\"$app\"}, tenant)",
+            "includeAll": true,
+            "multi": true,
+            "current": { "text": "All", "value": "$__all" }
+          }
+        ]
+      },
+      "panels": [
+        {
+          "id": 1,
+          "type": "timeseries",
+          "title": "AI Requests Rate by App & Engine",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 0 },
+          "targets": [
+            {
+              "expr": "sum by (app, engine, status) (rate(ai_requests_total{app=~\"$app\", tenant=~\"$tenant\"}[5m]))",
+              "legendFormat": "{{app}} / {{engine}} ({{status}})"
+            }
+          ]
+        },
+        {
+          "id": 2,
+          "type": "timeseries",
+          "title": "AI Turn Latency (p50 & p95)",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 0 },
+          "targets": [
+            {
+              "expr": "histogram_quantile(0.95, sum by (le, app) (rate(ai_request_duration_seconds_bucket{app=~\"$app\"}[5m])))",
+              "legendFormat": "p95 {{app}}"
+            },
+            {
+              "expr": "histogram_quantile(0.50, sum by (le, app) (rate(ai_request_duration_seconds_bucket{app=~\"$app\"}[5m])))",
+              "legendFormat": "p50 {{app}}"
+            }
+          ]
+        },
+        {
+          "id": 3,
+          "type": "timeseries",
+          "title": "Deterministic Grounding Checks (Pass vs Mismatch/Blocked)",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 8 },
+          "targets": [
+            {
+              "expr": "sum by (app, result) (increase(ai_grounding_checks_total{app=~\"$app\", tenant=~\"$tenant\"}[15m]))",
+              "legendFormat": "{{app}} — {{result}}"
+            }
+          ]
+        },
+        {
+          "id": 4,
+          "type": "timeseries",
+          "title": "LLM Token Consumption (24h Rolling by App & Direction)",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 8 },
+          "targets": [
+            {
+              "expr": "sum by (app, model, direction) (increase(ai_tokens_total{app=~\"$app\", tenant=~\"$tenant\"}[24h]))",
+              "legendFormat": "{{app}} {{model}} ({{direction}})"
+            }
+          ]
+        },
+        {
+          "id": 5,
+          "type": "timeseries",
+          "title": "AI Fallbacks & MCP Auth Denials (Security & Resilience)",
+          "gridPos": { "h": 8, "w": 12, "x": 0, "y": 16 },
+          "targets": [
+            {
+              "expr": "sum by (app, reason) (increase(ai_fallbacks_total{app=~\"$app\"}[15m]))",
+              "legendFormat": "Fallback: {{app}} ({{reason}})"
+            },
+            {
+              "expr": "sum by (app, reason) (increase(mcp_auth_denials_total{app=~\"$app\"}[15m]))",
+              "legendFormat": "Auth Denied: {{app}} ({{reason}})"
+            }
+          ]
+        },
+        {
+          "id": 6,
+          "type": "stat",
+          "title": "User Feedback (Thumbs Up vs Down — 24h)",
+          "gridPos": { "h": 8, "w": 12, "x": 12, "y": 16 },
+          "targets": [
+            {
+              "expr": "sum by (app, rating) (increase(ai_feedback_total{app=~\"$app\", tenant=~\"$tenant\"}[24h]))",
+              "legendFormat": "{{app}} ({{rating}})"
+            }
+          ]
+        }
+      ]
+    }

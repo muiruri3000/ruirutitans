@@ -1464,5 +1464,34 @@ export const api = {
       return await res.json();
     },
   },
+
+  async getAILogs(params = {}) {
+    const qs = new URLSearchParams();
+    Object.entries(params || {}).forEach(([k, v]) => {
+      if (v !== undefined && v !== null && String(v).trim() !== "") {
+        qs.set(k, String(v).trim());
+      }
+    });
+    const url = `/api/ai-observability/logs/${qs.toString() ? `?${qs.toString()}` : ""}`;
+    const res = await fetch(url, { headers: defaultHeaders() });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `Failed to load AI telemetry logs: ${res.status}`);
+    }
+    return await res.json();
+  },
+
+  async submitAIFeedback({ trace_id, rating, note = "" }) {
+    const res = await fetch("/api/ai-observability/feedback/", {
+      method: "POST",
+      headers: { ...defaultHeaders(), "Content-Type": "application/json" },
+      body: JSON.stringify({ trace_id, rating, note }),
+    });
+    if (!res.ok) {
+      const errData = await res.json().catch(() => ({}));
+      throw new Error(errData.error || `Failed to submit feedback: ${res.status}`);
+    }
+    return await res.json();
+  },
 };
 

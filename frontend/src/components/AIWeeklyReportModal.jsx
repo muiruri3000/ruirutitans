@@ -1,4 +1,5 @@
 import React, { useState, useEffect } from 'react';
+import { api } from '../api/client';
 
 export default function AIWeeklyReportModal({
   categoryKey,
@@ -13,6 +14,8 @@ export default function AIWeeklyReportModal({
   const [error, setError] = useState(null);
   const [activeTab, setActiveTab] = useState('summary'); // 'summary' | 'daily' | 'tactical' | 'json'
   const [copied, setCopied] = useState(false);
+  const [feedbackSent, setFeedbackSent] = useState(null); // 'up' | 'down' | null
+  const [feedbackSubmitting, setFeedbackSubmitting] = useState(false);
 
   // Close on Escape key
   useEffect(() => {
@@ -31,6 +34,7 @@ export default function AIWeeklyReportModal({
   const generateReport = async (selectedWeek) => {
     setLoading(true);
     setError(null);
+    setFeedbackSent(null);
     try {
       const url = `/api/categories/${categoryKey}/reports/ai-matchweek-pdf/?format=json${
         selectedWeek && selectedWeek !== 'all' ? `&week=${selectedWeek}` : ''
@@ -71,6 +75,20 @@ export default function AIWeeklyReportModal({
     a.download = `ruiru_titans_${categoryKey}_week_${reportData.week_number || 1}_report.json`;
     a.click();
     URL.revokeObjectURL(url);
+  };
+
+  const handleFeedback = async (rating) => {
+    const traceId = reportData?.trace_id || reportData?.observability?.trace_id;
+    if (!traceId || feedbackSubmitting) return;
+    setFeedbackSubmitting(true);
+    try {
+      await api.submitAIFeedback({ trace_id: traceId, rating });
+      setFeedbackSent(rating);
+    } catch (err) {
+      console.error('AI feedback failed:', err);
+    } finally {
+      setFeedbackSubmitting(false);
+    }
   };
 
   const pdfUrl = `/api/categories/${categoryKey}/reports/ai-matchweek-pdf/?auto=1${
@@ -648,6 +666,65 @@ export default function AIWeeklyReportModal({
             >
               📥 Export JSON Data
             </button>
+
+            {reportData?.observability && (
+              <div
+                style={{
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  gap: '6px',
+                  fontSize: '11px',
+                  color: '#AEAEB2',
+                  background: 'rgba(255,255,255,0.05)',
+                  border: '1px solid rgba(255,255,255,0.1)',
+                  borderRadius: '6px',
+                  padding: '4px 8px',
+                }}
+                title={`Trace ID: ${reportData.observability.trace_id || 'n/a'} | Latency: ${reportData.observability.latency_ms || 0}ms`}
+              >
+                <span>
+                  {reportData.observability.engine_used === 'gemini' ? 'Gemini' : 'Verified Engine'}
+                </span>
+                <span>·</span>
+                <span style={{ color: reportData.observability.grounding_result === 'pass' ? '#6CE5A0' : '#FBBF24' }}>
+                  {reportData.observability.grounding_result === 'pass' ? 'Grounded' : reportData.observability.grounding_result}
+                </span>
+                <button
+                  type="button"
+                  disabled={feedbackSubmitting}
+                  onClick={() => handleFeedback('up')}
+                  style={{
+                    background: feedbackSent === 'up' ? 'rgba(108,229,160,0.2)' : 'transparent',
+                    border: 'none',
+                    color: feedbackSent === 'up' ? '#6CE5A0' : '#CBD5E1',
+                    cursor: 'pointer',
+                    padding: '2px 4px',
+                    borderRadius: '4px',
+                    fontSize: '12px',
+                  }}
+                  title="Mark report accurate"
+                >
+                  👍
+                </button>
+                <button
+                  type="button"
+                  disabled={feedbackSubmitting}
+                  onClick={() => handleFeedback('down')}
+                  style={{
+                    background: feedbackSent === 'down' ? 'rgba(239,68,68,0.2)' : 'transparent',
+                    border: 'none',
+                    color: feedbackSent === 'down' ? '#FCA5A5' : '#CBD5E1',
+                    cursor: 'pointer',
+                    padding: '2px 4px',
+                    borderRadius: '4px',
+                    fontSize: '12px',
+                  }}
+                  title="Flag report issue"
+                >
+                  👎
+                </button>
+              </div>
+            )}
           </div>
 
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>

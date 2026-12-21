@@ -1,0 +1,24 @@
+# Cluster-wide ServiceMonitor for ALL AI-enabled apps on k3s.
+# Apply once to the `monitoring` namespace:
+#   kubectl apply -f k8s/monitoring-platform/servicemonitor-ai-apps.yaml
+#
+# Any Service in ANY namespace carrying `ai-observability.muiruri.top/scrape: "true"`
+# (with port `http` serving `/metrics`) is automatically discovered and scraped.
+apiVersion: monitoring.coreos.com/v1
+kind: ServiceMonitor
+metadata:
+  name: platform-ai-agents-metrics
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: ai-observability-platform
+spec:
+  namespaceSelector:
+    any: true
+  selector:
+    matchLabels:
+      ai-observability.muiruri.top/scrape: "true"
+  endpoints:
+    - port: http
+      path: /metrics
+      interval: 30s
+      scrapeTimeout: 10s

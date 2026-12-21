@@ -1,0 +1,66 @@
+# Multi-app PrometheusRule / Alert definitions for ALL AI & MCP apps on k3s.
+# Grouped by (app, tenant) so every newly onboarded app is automatically alerted
+# through your existing Grafana Unified Alerting (Gmail SMTP) pipeline.
+# Apply once to `monitoring`:
+#   kubectl apply -f k8s/monitoring-platform/grafana-alerts-ai-agents.yaml
+apiVersion: monitoring.coreos.com/v1
+kind: PrometheusRule
+metadata:
+  name: platform-ai-agents-alerts
+  namespace: monitoring
+  labels:
+    app.kubernetes.io/part-of: ai-observability-platform
+spec:
+  groups:
+    - name: platform-ai-observability.rules
+      interval: 30s
+      rules:
+        - alert: AIGroundingMismatchDetected
+          expr: sum by (app, tenant) (increase(ai_grounding_checks_total{result=~"mismatch_corrected|blocked"}[15m])) > 0
+          for: 1m
+          labels:
+            severity: warning
+            category: ai-grounding
+          annotations:
+            summary: "AI grounding mismatch detected in {{ $labels.app }} (tenant={{ $labels.tenant }})"
+            description: "Deterministic grounding validator caught hallucinated or drifted figures/entities in the last 15 minutes."
+
+        - alert: AIMCPCrossTenantOrAuthDenialSpike
+          expr: sum by (app, reason) (increase(mcp_auth_denials_total[5m])) > 0
+          for: 1m
+          labels:
+            severity: critical
+            category: ai-security
+          annotations:
+            summary: "Zero-trust MCP auth denial in {{ $labels.app }} (reason={{ $labels.reason }})"
+            description: "Invalid HMAC, revoked role, invalid API key, or cross-tenant attempt detected."
+
+        - alert: AIFallbackSpike
+          expr: sum by (app, reason) (increase(ai_fallbacks_total{reason!="missing_key"}[15m])) > 2
+          for: 2m
+          labels:
+            severity: warning
+            category: ai-reliability
+          annotations:
+            summary: "AI provider fallback spike in {{ $labels.app }} (reason={{ $labels.reason }})"
+            description: "More than 2 AI provider fallbacks occurred in 15 minutes."
+
+        - alert: AILatencyP95High
+          expr: histogram_quantile(0.95, sum by (le, app) (rate(ai_request_duration_seconds_bucket[5m]))) > 10
+          for: 5m
+          labels:
+            severity: warning
+            category: ai-performance
+          annotations:
+            summary: "AI p95 turn latency > 10s in {{ $labels.app }}"
+            description: "p95 AI latency exceeded 10 seconds for 5 consecutive minutes."
+
+        - alert: AIDailyTokenBudgetAnomaly
+          expr: sum by (app, tenant) (increase(ai_tokens_total[24h])) > 250000
+          for: 5m
+          labels:
+            severity: warning
+            category: ai-cost
+          annotations:
+            summary: "High 24h LLM token consumption in {{ $labels.app }} (tenant={{ $labels.tenant }})"
+            description: "Token consumption exceeded 250,000 tokens over the last 24 hours."

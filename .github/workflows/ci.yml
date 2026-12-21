@@ -49,6 +49,19 @@ jobs:
           DB_ENGINE: sqlite
         run: python manage.py test
 
+      - name: Run AI Observability & Golden Eval Gate
+        env:
+          SECRET_KEY: ci-only-test-secret-key-not-for-production
+          DEBUG: "True"
+          ALLOWED_HOSTS: localhost,127.0.0.1,ruirutitans.com,.ruirutitans.com
+          DB_ENGINE: sqlite
+        run: python manage.py test tournaments.test_ai_observability tournaments.test_ai_golden_evals -v 2
+
+      - name: Validate Kubernetes & Monitoring YAML
+        run: |
+          python3 -m pip install pyyaml
+          python3 -c "import glob, json, yaml; files = sorted(glob.glob('k8s/**/*.yaml', recursive=True)); assert files; [list(yaml.safe_load_all(open(f))) for f in files]; print(f'Validated {len(files)} k8s YAML files')"
+
   frontend:
     name: React production build
     runs-on: ubuntu-latest

@@ -21,6 +21,7 @@ from .models import (
     SeasonPrediction,
     PracticeMeasurement,
     FriendlyFixture,
+    AIExecutionLog,
 )
 from .serializers import (
     CategorySerializer,
@@ -698,13 +699,76 @@ def ai_matchweek_report_pdf_view(request, key):
     context = get_ai_matchweek_report_context(category, week_number=week_number)
     context["auto_print"] = request.GET.get("auto") in ("1", "true")
 
-    if request.GET.get("format") == "json":
+    output_format = "json" if request.GET.get("format") == "json" else "pdf"
+    obs = context.get("observability") or {}
+    trace_id = obs.get("trace_id") or ""
+
+    # Fail-open audit persistence: never block user report delivery if logging fails
+    try:
+        actor_info = resolve_audit_actor(request)
+        AIExecutionLog.objects.create(
+            trace_id=trace_id,
+            category_key=category.key,
+            week_number=context.get("week_number"),
+            output_format=output_format,
+            actor_type=actor_info.get("actor_type", "visitor"),
+            actor_username=actor_info.get("actor_username", ""),
+            actor_role=actor_info.get("actor_role", ""),
+            ip_address=actor_info.get("ip_address", ""),
+            engine_used=obs.get("engine_used", "builtin_fallback"),
+            model_name=obs.get("model_name", ""),
+            prompt_version=obs.get("prompt_version", ""),
+            input_tokens=int(obs.get("input_tokens") or 0),
+            output_tokens=int(obs.get("output_tokens") or 0),
+            estimated_cost_usd=obs.get("estimated_cost_usd") or 0,
+            latency_ms=int(obs.get("latency_ms") or 0),
+            status=obs.get("status", "ok"),
+            grounding_result=obs.get("grounding_result", "pass"),
+            grounding_details=obs.get("grounding_details") or {},
+            error_summary=obs.get("error_summary", ""),
+        )
+        record_audit_log(
+            request=request,
+            event_type="ai_report",
+            action=f"Generated AI Matchweek Report ({obs.get('engine_used', 'builtin_fallback')})",
+            target=f"{category.key} / W{context.get('week_number')}",
+            category_key=category.key,
+            details={
+                "trace_id": trace_id,
+                "engine_used": obs.get("engine_used", ""),
+                "model_name": obs.get("model_name", ""),
+                "grounding_result": obs.get("grounding_result", ""),
+                "latency_ms": int(obs.get("latency_ms") or 0),
+                "output_format": output_format,
+            },
+        )
+    except Exception:
+        pass
+
+    if output_format == "json":
         payload = json.loads(context["raw_json"])
         payload["ai_analysis"] = context.get("ai", {})
         payload["ai"] = context.get("ai", {})
-        return JsonResponse(payload, safe=False)
+        payload["trace_id"] = trace_id
+        payload["observability"] = {
+            "trace_id": trace_id,
+            "engine_used": obs.get("engine_used", ""),
+            "model_name": obs.get("model_name", ""),
+            "prompt_version": obs.get("prompt_version", ""),
+            "grounding_result": obs.get("grounding_result", ""),
+            "latency_ms": int(obs.get("latency_ms") or 0),
+            "input_tokens": int(obs.get("input_tokens") or 0),
+            "output_tokens": int(obs.get("output_tokens") or 0),
+        }
+        response = JsonResponse(payload, safe=False)
+        if trace_id:
+            response["X-Trace-Id"] = trace_id
+        return response
 
-    return render(request, "ai_matchweek_report_pdf.html", context)
+    response = render(request, "ai_matchweek_report_pdf.html", context)
+    if trace_id:
+        response["X-Trace-Id"] = trace_id
+    return response
 
 
 class FixtureReportAPIView(views.APIView):
@@ -3727,6 +3791,7 @@ class AuditLogListAPIView(views.APIView):
         "users": ["user_management"],
         "duty_voting": ["duty_roster", "voting"],
         "content": ["homepage", "content"],
+        "ai": ["ai_report"],
     }
 
     def get(self, request):
@@ -4658,6 +4723,95 @@ class FriendlyFixtureDetailAPIView(views.APIView):
 
 
 
+class AIExecutionLogListAPIView(views.APIView):
+    """
+    GET /api/ai/logs/
+    Admin-only telemetry & audit endpoint for AI report executions.
+    """
+    permission_classes = [IsCMSAdmin]
+
+    def get(self, request):
+        from django.db.models import Avg, Sum
+
+        engine = (request.query_params.get("engine") or "").strip().lower()
+        grounding = (request.query_params.get("grounding") or "").strip().lower()
+        category = (request.query_params.get("category") or "").strip()
+        try:
+            limit = int(request.query_params.get("limit") or 100)
+        except (TypeError, ValueError):
+            limit = 100
+        limit = max(1, min(limit, 300))
+
+        base_qs = AIExecutionLog.objects.all()
+        agg = base_qs.aggregate(
+            total_input_tokens=Sum("input_tokens"),
+            total_output_tokens=Sum("output_tokens"),
+            avg_latency_ms=Avg("latency_ms"),
+        )
+        summary = {
+            "total_count": base_qs.count(),
+            "gemini_count": base_qs.filter(engine_used="gemini").count(),
+            "fallback_count": base_qs.filter(engine_used="builtin_fallback").count(),
+            "mismatch_count": base_qs.filter(grounding_result="mismatch_corrected").count(),
+            "feedback_up_count": base_qs.filter(feedback_rating="up").count(),
+            "feedback_down_count": base_qs.filter(feedback_rating="down").count(),
+            "total_input_tokens": int(agg["total_input_tokens"] or 0),
+            "total_output_tokens": int(agg["total_output_tokens"] or 0),
+            "avg_latency_ms": int(round(agg["avg_latency_ms"] or 0)),
+        }
+
+        qs = base_qs
+        if engine and engine != "all":
+            qs = qs.filter(engine_used=engine)
+        if grounding and grounding != "all":
+            qs = qs.filter(grounding_result=grounding)
+        if category and category != "all":
+            qs = qs.filter(category_key=category)
+
+        return Response({
+            "status": "success",
+            "summary": summary,
+            "logs": [item.to_dict() for item in qs[:limit]],
+        })
+
+
+class AIFeedbackAPIView(views.APIView):
+    """
+    POST /api/ai/feedback/
+    Records lightweight thumbs-up / thumbs-down user feedback tied to an AI trace_id.
+    """
+    permission_classes = [permissions.AllowAny]
+
+    def post(self, request):
+        from .ai_observability import sanitize_string
+        from .metrics import record_ai_feedback
+
+        data = request.data or {}
+        trace_id = str(data.get("trace_id") or "").strip()[:64]
+        rating = str(data.get("rating") or "").strip().lower()
+        note = sanitize_string(str(data.get("note") or "").strip())[:255]
+
+        if not trace_id or rating not in ("up", "down"):
+            return Response(
+                {"error": "trace_id and rating ('up' or 'down') are required."},
+                status=status.HTTP_400_BAD_REQUEST,
+            )
+
+        log_row = AIExecutionLog.objects.filter(trace_id=trace_id).first()
+        if not log_row:
+            return Response({"error": "Trace not found."}, status=status.HTTP_404_NOT_FOUND)
+
+        log_row.feedback_rating = rating
+        if note:
+            log_row.feedback_note = note
+        log_row.save(update_fields=["feedback_rating", "feedback_note"])
+
+        try:
+            record_ai_feedback(rating)
+        except Exception:
+            pass
+
+        return Response({"status": "success", "trace_id": trace_id, "rating": rating})
 
 
 

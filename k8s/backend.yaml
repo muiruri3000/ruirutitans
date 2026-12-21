@@ -76,6 +76,8 @@ spec:
                   python manage.py load_tournament_state "$SEED_FILE" || true
                 } || echo "Active tournament data already up to date, skipping auto-seed."
               fi
+              mkdir -p /tmp/prometheus_multiproc
+              rm -rf /tmp/prometheus_multiproc/*
               exec gunicorn config.wsgi:application \
                 --bind 0.0.0.0:8000 \
                 --workers 2 \
@@ -86,6 +88,9 @@ spec:
           ports:
             - containerPort: 8000
               name: http
+          env:
+            - name: PROMETHEUS_MULTIPROC_DIR
+              value: "/tmp/prometheus_multiproc"
           envFrom:
             - configMapRef:
                 name: ruirutitans-config
@@ -144,6 +149,8 @@ spec:
               mountPath: /app/media
             - name: backups-volume
               mountPath: /app/backups
+            - name: prometheus-multiproc
+              mountPath: /tmp/prometheus_multiproc
       volumes:
         - name: data-volume
           persistentVolumeClaim:
@@ -154,6 +161,8 @@ spec:
         - name: backups-volume
           persistentVolumeClaim:
             claimName: ruirutitans-backups-pvc
+        - name: prometheus-multiproc
+          emptyDir: {}
 ---
 apiVersion: v1
 kind: Service
@@ -162,6 +171,7 @@ metadata:
   namespace: ruirutitans
   labels:
     app.kubernetes.io/name: ruirutitans-backend
+    ai-observability.muiruri.top/scrape: "true"
 spec:
   type: ClusterIP
   ports:

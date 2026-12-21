@@ -2071,6 +2071,94 @@ class FriendlyFixture(models.Model):
 
 
 
+class AIExecutionLog(models.Model):
+    """
+    Append-only audit and telemetry record for every AI report execution.
+    Correlates with OpenTelemetry traces via `trace_id` and Prometheus metrics.
+    """
+
+    ENGINE_CHOICES = [
+        ("gemini", "Google Gemini"),
+        ("builtin_fallback", "Built-in Deterministic Analytics"),
+    ]
+    STATUS_CHOICES = [
+        ("ok", "OK"),
+        ("fallback", "Fallback"),
+        ("error", "Error"),
+    ]
+    GROUNDING_CHOICES = [
+        ("pass", "Pass"),
+        ("mismatch_corrected", "Mismatch Corrected"),
+        ("fallback", "Fallback"),
+        ("blocked", "Blocked"),
+    ]
+    FEEDBACK_CHOICES = [
+        ("", "None"),
+        ("up", "Thumbs Up"),
+        ("down", "Thumbs Down"),
+    ]
+
+    created_at = models.DateTimeField(auto_now_add=True, db_index=True)
+    trace_id = models.CharField(max_length=64, db_index=True)
+    category_key = models.CharField(max_length=100, blank=True, default="", db_index=True)
+    week_number = models.IntegerField(null=True, blank=True)
+    output_format = models.CharField(max_length=16, default="pdf")
+
+    actor_type = models.CharField(max_length=20, default="visitor", db_index=True)
+    actor_username = models.CharField(max_length=150, blank=True, default="")
+    actor_role = models.CharField(max_length=50, blank=True, default="")
+    ip_address = models.CharField(max_length=64, blank=True, default="")
+
+    engine_used = models.CharField(max_length=32, choices=ENGINE_CHOICES, default="builtin_fallback", db_index=True)
+    model_name = models.CharField(max_length=64, blank=True, default="")
+    prompt_version = models.CharField(max_length=64, blank=True, default="")
+    input_tokens = models.PositiveIntegerField(default=0)
+    output_tokens = models.PositiveIntegerField(default=0)
+    estimated_cost_usd = models.DecimalField(max_digits=10, decimal_places=6, default=0)
+    latency_ms = models.PositiveIntegerField(default=0)
+
+    status = models.CharField(max_length=24, choices=STATUS_CHOICES, default="ok", db_index=True)
+    grounding_result = models.CharField(max_length=32, choices=GROUNDING_CHOICES, default="pass", db_index=True)
+    grounding_details = models.JSONField(default=dict, blank=True)
+    error_summary = models.CharField(max_length=255, blank=True, default="")
+
+    feedback_rating = models.CharField(max_length=10, choices=FEEDBACK_CHOICES, blank=True, default="")
+    feedback_note = models.CharField(max_length=255, blank=True, default="")
+
+    class Meta:
+        ordering = ["-created_at", "-id"]
+
+    def __str__(self):
+        return f"[{self.engine_used}/{self.grounding_result}] {self.category_key} W{self.week_number} ({self.trace_id[:8]})"
+
+    def to_dict(self) -> dict:
+        return {
+            "id": self.id,
+            "created_at": self.created_at.isoformat() if self.created_at else None,
+            "trace_id": self.trace_id,
+            "category_key": self.category_key,
+            "week_number": self.week_number,
+            "output_format": self.output_format,
+            "actor_type": self.actor_type,
+            "actor_username": self.actor_username,
+            "actor_role": self.actor_role,
+            "ip_address": self.ip_address,
+            "engine_used": self.engine_used,
+            "model_name": self.model_name,
+            "prompt_version": self.prompt_version,
+            "input_tokens": self.input_tokens,
+            "output_tokens": self.output_tokens,
+            "estimated_cost_usd": str(self.estimated_cost_usd),
+            "latency_ms": self.latency_ms,
+            "status": self.status,
+            "grounding_result": self.grounding_result,
+            "grounding_details": self.grounding_details if isinstance(self.grounding_details, dict) else {},
+            "error_summary": self.error_summary,
+            "feedback_rating": self.feedback_rating,
+            "feedback_note": self.feedback_note,
+        }
+
+
 
 
 

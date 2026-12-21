@@ -247,13 +247,13 @@ def compile_matchweek_json(category, week_number=None):
     }
 
 
-def _call_gemini_api(prompt, api_key):
+def _call_gemini_api(prompt, api_key, model_name="gemini-1.5-flash"):
     """
     Calls Google Gemini REST API with the match JSON prompt.
     Enforces strict real-player integrity rules.
-    Returns parsed JSON dictionary or None on failure.
+    Returns (parsed_json_dict, usage_dict) or raises on network/parse error.
     """
-    url = f"https://generativelanguage.googleapis.com/v1beta/models/gemini-1.5-flash:generateContent?key={api_key}"
+    url = f"https://generativelanguage.googleapis.com/v1beta/models/{model_name}:generateContent?key={api_key}"
     payload = {
         "contents": [{
             "parts": [{
@@ -295,6 +295,11 @@ def _call_gemini_api(prompt, api_key):
     with urllib.request.urlopen(req, timeout=12) as response:
         res_data = json.loads(response.read().decode("utf-8"))
         text_content = res_data["candidates"][0]["content"]["parts"][0]["text"]
+        usage_meta = res_data.get("usageMetadata") or {}
+        usage = {
+            "input_tokens": int(usage_meta.get("promptTokenCount") or 0),
+            "output_tokens": int(usage_meta.get("candidatesTokenCount") or 0),
+        }
         # Strip potential markdown formatting
         text_content = text_content.strip()
         if text_content.startswith("```json"):
@@ -303,7 +308,7 @@ def _call_gemini_api(prompt, api_key):
             text_content = text_content[3:]
         if text_content.endswith("```"):
             text_content = text_content[:-3]
-        return json.loads(text_content.strip())
+        return json.loads(text_content.strip()), usage
 
 
 def _generate_built_in_football_analysis(data):
@@ -566,44 +571,170 @@ def _generate_built_in_football_analysis(data):
     }
 
 
-def generate_ai_matchweek_analysis(match_data_json):
+def generate_ai_matchweek_analysis(match_data_json, *, return_telemetry=False):
     """
-    Orchestrates the AI match analysis.
-    If GEMINI_API_KEY or OPENAI_API_KEY is present, queries the live LLM API.
-    Guarantees strict anti-hallucination protection: any unverified player name
-    is replaced with verified roster selections from the built-in analytics engine.
+    Orchestrates the AI match analysis with full observability:
+    - OpenTelemetry GenAI spans (gen_ai.chat, ai.grounding_check)
+    - Standardized Prometheus metrics (ai_requests_total, tokens, cost, grounding, fallbacks)
+    - Deterministic anti-hallucination validation against verified squad rosters
     """
+    import time
+    from decimal import Decimal
+    from .ai_observability import (
+        DEFAULT_GEMINI_MODEL,
+        PROMPT_VERSION,
+        estimate_cost_usd,
+        sanitize_string,
+        validate_ai_grounding,
+    )
+    from .metrics import record_ai_execution
+    from .tracing import get_current_trace_id, get_tracer
+
+    started = time.monotonic()
+    tracer = get_tracer("tournaments.ai")
     api_key = os.environ.get("GEMINI_API_KEY") or getattr(settings, "GEMINI_API_KEY", "")
+    model_name = os.environ.get("GEMINI_MODEL", DEFAULT_GEMINI_MODEL).strip() or DEFAULT_GEMINI_MODEL
     built_in_analysis = _generate_built_in_football_analysis(match_data_json)
-    all_verified = set(match_data_json.get("all_verified_player_names", []))
+
+    engine_used = "builtin_fallback"
+    active_model = "builtin-analytics"
+    status_val = "ok"
+    grounding_result = "pass"
+    grounding_details = {"fields_checked": [], "mismatches_count": 0, "mismatches": []}
+    input_tokens = 0
+    output_tokens = 0
+    fallback_reason = ""
+    error_summary = ""
+    final_result = built_in_analysis
 
     if api_key:
         try:
             prompt_str = json.dumps(match_data_json, indent=2)
-            ai_result = _call_gemini_api(prompt_str, api_key)
-            if ai_result and isinstance(ai_result, dict) and "weekly_headline" in ai_result:
-                # Anti-hallucination validation: Ensure MVP is a verified real player
-                mvp_obj = ai_result.get("mvp_of_the_week", {})
-                mvp_name = mvp_obj.get("name", "").strip() if isinstance(mvp_obj, dict) else ""
-                if all_verified and mvp_name not in all_verified:
-                    logger.info("AI returned unverified MVP name '%s'; replacing with verified roster MVP '%s'",
-                                mvp_name, built_in_analysis["mvp_of_the_week"]["name"])
-                    ai_result["mvp_of_the_week"] = built_in_analysis["mvp_of_the_week"]
-                return ai_result
-        except Exception as e:
-            logger.warning("Gemini AI API call encountered an issue, employing built-in analytics engine: %s", str(e))
+            with tracer.start_as_current_span("gen_ai.chat") as llm_span:
+                llm_span.set_attribute("gen_ai.system", "google_gemini")
+                llm_span.set_attribute("gen_ai.request.model", model_name)
+                llm_span.set_attribute("prompt.version", PROMPT_VERSION)
+                raw_call = _call_gemini_api(prompt_str, api_key, model_name=model_name)
+                if isinstance(raw_call, tuple) and len(raw_call) == 2:
+                    ai_result, usage = raw_call
+                    input_tokens = int((usage or {}).get("input_tokens") or 0)
+                    output_tokens = int((usage or {}).get("output_tokens") or 0)
+                else:
+                    ai_result = raw_call
+                llm_span.set_attribute("gen_ai.usage.input_tokens", input_tokens)
+                llm_span.set_attribute("gen_ai.usage.output_tokens", output_tokens)
 
-    # Built-in football analytics AI engine
-    return built_in_analysis
+            if ai_result and isinstance(ai_result, dict) and "weekly_headline" in ai_result:
+                with tracer.start_as_current_span("ai.grounding_check") as ground_span:
+                    validated, grounding_result, grounding_details = validate_ai_grounding(
+                        ai_result, match_data_json, built_in_analysis
+                    )
+                    ground_span.set_attribute("ai.grounding.result", grounding_result)
+                    ground_span.set_attribute("ai.grounding.mismatches_count", grounding_details["mismatches_count"])
+                if grounding_result == "mismatch_corrected":
+                    logger.info(
+                        "AI grounding corrected %d mismatch(es) for %s",
+                        grounding_details["mismatches_count"],
+                        match_data_json.get("competition", {}).get("key", ""),
+                    )
+                engine_used = "gemini"
+                active_model = model_name
+                status_val = "ok"
+                final_result = validated
+            else:
+                fallback_reason = "invalid_json"
+                status_val = "fallback"
+                grounding_result = "fallback"
+                error_summary = "Gemini returned missing or malformed weekly_headline JSON"
+        except TimeoutError as exc:
+            fallback_reason = "timeout"
+            status_val = "fallback"
+            grounding_result = "fallback"
+            error_summary = sanitize_string(str(exc))[:250]
+            logger.warning("Gemini AI API timed out, employing built-in analytics engine: %s", error_summary)
+        except json.JSONDecodeError as exc:
+            fallback_reason = "invalid_json"
+            status_val = "fallback"
+            grounding_result = "fallback"
+            error_summary = sanitize_string(str(exc))[:250]
+            logger.warning("Gemini AI API returned invalid JSON, employing built-in analytics engine: %s", error_summary)
+        except Exception as exc:
+            fallback_reason = "http_error" if "HTTP" in str(exc) or "URLError" in type(exc).__name__ else "error"
+            status_val = "fallback"
+            grounding_result = "fallback"
+            error_summary = sanitize_string(str(exc))[:250]
+            logger.warning("Gemini AI API call encountered an issue, employing built-in analytics engine: %s", error_summary)
+    else:
+        fallback_reason = "missing_key"
+        status_val = "ok"
+        grounding_result = "pass"
+        with tracer.start_as_current_span("ai.grounding_check") as ground_span:
+            ground_span.set_attribute("ai.grounding.result", "pass")
+            ground_span.set_attribute("ai.grounding.mismatches_count", 0)
+
+    latency_seconds = max(0.0, time.monotonic() - started)
+    latency_ms = int(round(latency_seconds * 1000))
+    estimated_cost = estimate_cost_usd(active_model, input_tokens, output_tokens) if engine_used == "gemini" else Decimal("0.000000")
+
+    try:
+        record_ai_execution(
+            engine=engine_used,
+            model=active_model,
+            status=status_val,
+            grounding_result=grounding_result,
+            latency_seconds=latency_seconds,
+            input_tokens=input_tokens,
+            output_tokens=output_tokens,
+            estimated_cost_usd=float(estimated_cost),
+            channel="matchweek_report",
+            fallback_reason=fallback_reason,
+        )
+    except Exception as metric_exc:
+        logger.debug("Prometheus metric recording skipped: %s", metric_exc)
+
+    telemetry = {
+        "trace_id": get_current_trace_id(),
+        "engine_used": engine_used,
+        "model_name": active_model,
+        "prompt_version": PROMPT_VERSION,
+        "input_tokens": input_tokens,
+        "output_tokens": output_tokens,
+        "estimated_cost_usd": estimated_cost,
+        "latency_ms": latency_ms,
+        "status": status_val,
+        "grounding_result": grounding_result,
+        "grounding_details": grounding_details,
+        "error_summary": error_summary,
+    }
+    if return_telemetry:
+        return final_result, telemetry
+    return final_result
 
 
 def get_ai_matchweek_report_context(category, week_number=None):
     """
-    Gathers match data, runs AI analysis, and constructs the template context
-    for generating the official AI Matchweek & Daily Analytics PDF dossier.
+    Gathers match data, runs AI analysis inside a root OpenTelemetry span,
+    and constructs the template context + observability telemetry.
     """
-    raw_data = compile_matchweek_json(category, week_number=week_number)
-    ai_analysis = generate_ai_matchweek_analysis(raw_data)
+    from .ai_observability import PROMPT_VERSION
+    from .tracing import get_current_trace_id, get_tracer
+
+    tracer = get_tracer("tournaments.ai")
+    with tracer.start_as_current_span("ai.matchweek_report") as root_span:
+        root_span.set_attribute("category.key", category.key)
+        root_span.set_attribute("prompt.version", PROMPT_VERSION)
+        if week_number is not None:
+            root_span.set_attribute("week.number", int(week_number))
+
+        with tracer.start_as_current_span("ai.compile_matchweek_json") as compile_span:
+            raw_data = compile_matchweek_json(category, week_number=week_number)
+            compile_span.set_attribute("fixtures.count", int(raw_data.get("total_fixtures") or 0))
+            compile_span.set_attribute("players.verified_count", len(raw_data.get("all_verified_player_names") or []))
+
+        ai_analysis, telemetry = generate_ai_matchweek_analysis(raw_data, return_telemetry=True)
+        telemetry["trace_id"] = get_current_trace_id()
+        root_span.set_attribute("ai.engine", telemetry["engine_used"])
+        root_span.set_attribute("ai.grounding.result", telemetry["grounding_result"])
 
     return {
         "category": category,
@@ -621,5 +752,6 @@ def get_ai_matchweek_report_context(category, week_number=None):
         "matches": raw_data["matches"],
         "daily_groups": raw_data["daily_groups"],
         "ai": ai_analysis,
+        "observability": telemetry,
         "raw_json": json.dumps(raw_data, indent=2),
     }

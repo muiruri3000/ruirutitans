@@ -66,6 +66,8 @@ from .views import (
     UltimateTeamAPIView,
     FriendlyFixtureListCreateAPIView,
     FriendlyFixtureDetailAPIView,
+    AIExecutionLogListAPIView,
+    AIFeedbackAPIView,
 )
 
 app_name = "tournaments"
@@ -148,6 +150,8 @@ urlpatterns = [
     path("api/admin/ultimate-team/", UltimateTeamAPIView.as_view(), name="api_admin_ultimate_team"),
     path("api/friendlies/", FriendlyFixtureListCreateAPIView.as_view(), name="api_friendlies"),
     path("api/friendlies/<int:fixture_id>/", FriendlyFixtureDetailAPIView.as_view(), name="api_friendly_detail"),
+    path("api/ai-observability/logs/", AIExecutionLogListAPIView.as_view(), name="api_ai_logs"),
+    path("api/ai-observability/feedback/", AIFeedbackAPIView.as_view(), name="api_ai_feedback"),
 ]
 
 

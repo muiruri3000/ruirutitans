@@ -10,6 +10,7 @@ const EVENT_TYPE_TABS = [
   { key: 'users', label: '👥 Users & Security' },
   { key: 'duty_voting', label: '🧹 Duty & Voting' },
   { key: 'content', label: '🖼️ Homepage & Media' },
+  { key: 'ai', label: '🤖 AI Reports' },
 ];
 
 const EVENT_BADGE_MAP = {
@@ -28,6 +29,7 @@ const EVENT_BADGE_MAP = {
   voting: { label: 'VOTING / MVP', bg: 'rgba(250, 204, 21, 0.16)', color: '#FDE047', border: '#CA8A04' },
   homepage: { label: 'HOMEPAGE', bg: 'rgba(99, 102, 241, 0.18)', color: '#A5B4FC', border: '#4F46E5' },
   content: { label: 'MEDIA / CONTENT', bg: 'rgba(236, 72, 153, 0.16)', color: '#F9A8D4', border: '#DB2777' },
+  ai_report: { label: 'AI REPORT', bg: 'rgba(16, 185, 129, 0.18)', color: '#6EE7B7', border: '#10B981' },
 };
 
 function formatAuditTimestamp(iso) {
