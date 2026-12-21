@@ -24,8 +24,8 @@ spec:
             fsGroup: 1000
           containers:
             - name: backup
-              image: ruirutitans-backend:latest
-              imagePullPolicy: IfNotPresent
+              image: ghcr.io/muiruri3000/ruirutitans-backend:latest
+              imagePullPolicy: Always
               securityContext:
                 runAsNonRoot: true
                 runAsUser: 1000
