@@ -25,3 +25,16 @@ kubectl apply -f k8s/monitoring-platform/grafana-alerts-ai-agents.yaml
    - Set `OTEL_SERVICE_NAME=<app>-backend`, `OBSERVABILITY_APP_NAME=<app>`, and (in your app Secret) `OTEL_EXPORTER_OTLP_ENDPOINT` + `OTEL_EXPORTER_OTLP_HEADERS` pointing to Arize AX / Phoenix, Langfuse Cloud, or Grafana Tempo.
 
 Once deployed, Prometheus automatically scrapes the new app, the shared **Platform AI Agents & MCP Observability** Grafana dashboard adds it to the `$app` dropdown, and all 5 multi-app alerts protect it immediately.
+
+## Capped Centralized Logging (Grafana Loki + Promtail)
+
+Collects logs across **all namespaces** (`ruirutitans`, `portfolio`, `monitoring`, `argocd`, and future apps) inside your existing Grafana UI with strict VPS caps (**Loki `256Mi` RAM / `3Gi` disk / `7d` retention**, **Promtail `96Mi` RAM**, health/metrics probe noise dropped at ingest):
+
+```bash
+export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+helm repo add grafana https://grafana.github.io/helm-charts && helm repo update
+helm upgrade --install loki grafana/loki -n monitoring -f k8s/monitoring-platform/values-loki.yaml
+helm upgrade --install promtail grafana/promtail -n monitoring -f k8s/monitoring-platform/values-promtail.yaml
+kubectl apply -f k8s/monitoring-platform/grafana-datasource-loki-cm.yaml
+```
+

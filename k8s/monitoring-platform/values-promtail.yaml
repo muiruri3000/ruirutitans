@@ -1,0 +1,28 @@
+# Resource-capped Promtail log collector for single-node k3s VPS.
+# Footprint: ~35-65 MiB RAM (hard limit 96Mi). Drops noisy health/metrics scrapes at ingest.
+#
+# Install:
+#   export KUBECONFIG=/etc/rancher/k3s/k3s.yaml
+#   helm upgrade --install promtail grafana/promtail -n monitoring -f k8s/monitoring-platform/values-promtail.yaml
+
+config:
+  clients:
+    - url: http://loki.monitoring.svc.cluster.local:3100/loki/api/v1/push
+  snippets:
+    pipelineStages:
+      - cri: {}
+      # Drop repetitive probe & scrape noise before shipping to Loki (saves ~60% disk/RAM)
+      - drop:
+          expression: '.*(GET /api/health/|GET /healthz|GET /metrics|kube-probe|Blackbox Exporter).*'
+          drop_counter_reason: health_and_metrics_noise
+
+resources:
+  requests:
+    cpu: 15m
+    memory: 32Mi
+  limits:
+    cpu: 150m
+    memory: 96Mi
+
+serviceMonitor:
+  enabled: false
