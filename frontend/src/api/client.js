@@ -1,4 +1,10 @@
-import { DEFAULT_TITANS_STATE, DEFAULT_VOTING_DATA } from "../data/defaultState";
+let _fallbackDefaultsPromise = null;
+function loadFallbackDefaults() {
+  if (!_fallbackDefaultsPromise) {
+    _fallbackDefaultsPromise = import("../data/defaultState");
+  }
+  return _fallbackDefaultsPromise;
+}
 
 export function getCsrfToken() {
   const meta = document.querySelector('meta[name="csrf-token"]');
@@ -162,33 +168,60 @@ export function sanitizeExMilitaryFixtures(state) {
 export const api = {
   async getState() {
     try {
-      let res = await fetch("/api/state/", { headers: defaultHeaders() });
-      if (res.status === 401 || res.status === 403) {
-        // Bad or expired credentials in headers - clear stale tokens and retry as public visitor
-        clearAuthTokens();
-        res = await fetch("/api/state/", { headers: { "Content-Type": "application/json" } });
+      let serverData = null;
+      if (
+        typeof window !== "undefined" &&
+        window.__TITANS_INITIAL_STATE_PROMISE__ &&
+        !defaultHeaders().Authorization
+      ) {
+        const prefetched = window.__TITANS_INITIAL_STATE_PROMISE__;
+        window.__TITANS_INITIAL_STATE_PROMISE__ = null;
+        serverData = await prefetched;
       }
-      if (!res.ok) throw new Error(`HTTP ${res.status}`);
-      const serverData = await res.json();
+      if (!serverData) {
+        let res = await fetch("/api/state/", { headers: defaultHeaders() });
+        if (res.status === 401 || res.status === 403) {
+          // Bad or expired credentials in headers - clear stale tokens and retry as public visitor
+          clearAuthTokens();
+          res = await fetch("/api/state/", { headers: { "Content-Type": "application/json" } });
+        }
+        if (!res.ok) throw new Error(`HTTP ${res.status}`);
+        serverData = await res.json();
+      }
       if (serverData && serverData.categories && Object.keys(serverData.categories).length > 0) {
-        Object.keys(serverData.categories).forEach((k) => {
+        const needsLeagueScheduleRepair = Object.keys(serverData.categories).some((k) => {
           const cat = serverData.categories[k];
-          const defaultCat = DEFAULT_TITANS_STATE.categories?.[k];
-          if (cat && cat.mode === "league" && Array.isArray(cat.fixtures) && defaultCat && Array.isArray(defaultCat.fixtures) && defaultCat.fixtures.length === 56) {
-            const hasTbd = cat.fixtures.some((f) => f.date === "TBD" || String(f.date || "").includes("TBD"));
-            if (cat.fixtures.length < 56 || hasTbd) {
-              const playedMap = new Map(cat.fixtures.filter((f) => f.played || (f.events && f.events.length > 0) || f.walkover).map((f) => [f.id, f]));
-              cat.fixtures = defaultCat.fixtures.map((f) => playedMap.get(f.id) || f);
-            }
+          if (k !== "ruiru-titans-league-oct-nov-2026" || !cat || cat.mode !== "league" || !Array.isArray(cat.fixtures)) {
+            return false;
           }
+          const hasTbd = cat.fixtures.some((f) => f.date === "TBD" || String(f.date || "").includes("TBD"));
+          return cat.fixtures.length < 56 || hasTbd;
         });
+        let fallbackState = null;
+        if (needsLeagueScheduleRepair || !serverData.homepage) {
+          const mod = await loadFallbackDefaults();
+          fallbackState = mod.DEFAULT_TITANS_STATE;
+        }
+        if (fallbackState) {
+          Object.keys(serverData.categories).forEach((k) => {
+            const cat = serverData.categories[k];
+            const defaultCat = fallbackState.categories?.[k];
+            if (cat && cat.mode === "league" && Array.isArray(cat.fixtures) && defaultCat && Array.isArray(defaultCat.fixtures) && defaultCat.fixtures.length === 56) {
+              const hasTbd = cat.fixtures.some((f) => f.date === "TBD" || String(f.date || "").includes("TBD"));
+              if (cat.fixtures.length < 56 || hasTbd) {
+                const playedMap = new Map(cat.fixtures.filter((f) => f.played || (f.events && f.events.length > 0) || f.walkover).map((f) => [f.id, f]));
+                cat.fixtures = defaultCat.fixtures.map((f) => playedMap.get(f.id) || f);
+              }
+            }
+          });
+        }
         const sanitized = sanitizeExMilitaryFixtures(serverData);
         try {
           localStorage.setItem("ruiru_titans_react_state", JSON.stringify(sanitized));
         } catch {}
         return {
           ...sanitized,
-          homepage: sanitized.homepage || DEFAULT_TITANS_STATE.homepage,
+          homepage: sanitized.homepage || fallbackState?.homepage || { carousel: [], jerseys: {}, upcoming_fixtures: [] },
           categories: {
             ...sanitized.categories,
           },
@@ -197,6 +230,7 @@ export const api = {
     } catch (err) {
       console.warn("Using embedded Ruiru Titans fallback state:", err.message);
     }
+    const { DEFAULT_TITANS_STATE } = await loadFallbackDefaults();
     try {
       const cached = localStorage.getItem("ruiru_titans_react_state");
       if (cached) {
@@ -302,6 +336,7 @@ export const api = {
     try {
       localStorage.removeItem("ruiru_titans_react_state");
     } catch {}
+    const { DEFAULT_TITANS_STATE } = await loadFallbackDefaults();
     return { state: DEFAULT_TITANS_STATE };
   },
 
@@ -489,6 +524,7 @@ export const api = {
       const res = await fetch(url, { headers: defaultHeaders() });
       if (res.ok) return await res.json();
     } catch {}
+    const { DEFAULT_VOTING_DATA } = await loadFallbackDefaults();
     return DEFAULT_VOTING_DATA;
   },
 
@@ -701,11 +737,15 @@ export const api = {
       }
     } catch {}
 
-    let stateSource = DEFAULT_TITANS_STATE;
+    let stateSource = null;
     try {
       const cached = localStorage.getItem("ruiru_titans_react_state");
       if (cached) stateSource = JSON.parse(cached);
     } catch {}
+    if (!stateSource) {
+      const { DEFAULT_TITANS_STATE } = await loadFallbackDefaults();
+      stateSource = DEFAULT_TITANS_STATE;
+    }
 
     const qLower = q.toLowerCase();
     const cleanDigits = q.replace(/^#/, '').trim();

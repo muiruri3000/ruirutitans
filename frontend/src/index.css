@@ -93,9 +93,18 @@ img {
   box-sizing: border-box;
 }
 
-/* Typography & Scoreboards */
+/* Typography & Scoreboards (metric-matched fallback reduces webfont swap CLS) */
+@font-face {
+  font-family: 'Bebas Neue Fallback';
+  src: local('Arial Narrow'), local('Impact'), local('Helvetica Neue'), local('Arial');
+  size-adjust: 88%;
+  ascent-override: 102%;
+  descent-override: 24%;
+  line-gap-override: 0%;
+}
+
 .scoreboard {
-  font-family: 'Bebas Neue', Impact, -apple-system, sans-serif;
+  font-family: 'Bebas Neue', 'Bebas Neue Fallback', Impact, -apple-system, sans-serif;
   letter-spacing: 0.05em;
 }
 
@@ -395,7 +404,7 @@ button {
   border: 1px solid rgba(255, 255, 255, 0.14);
   white-space: nowrap;
   flex-shrink: 0;
-  transition: all 0.16s ease;
+  transition: transform 0.16s ease, opacity 0.16s ease;
   min-height: 38px;
   display: inline-flex;
   align-items: center;
@@ -429,7 +438,7 @@ button {
   font-weight: 700;
   font-size: 12.5px;
   white-space: nowrap;
-  transition: all 0.16s ease;
+  transition: transform 0.16s ease, opacity 0.16s ease;
   min-height: 40px;
   display: inline-flex;
   align-items: center;
@@ -465,7 +474,7 @@ button {
   display: inline-flex;
   align-items: center;
   gap: 6px;
-  transition: all 0.15s ease;
+  transition: transform 0.15s ease, opacity 0.15s ease;
   min-height: 36px;
   box-sizing: border-box;
 }
@@ -1257,10 +1266,7 @@ body[data-theme="light"],
   color-scheme: light;
 }
 
-/* Light mode smooth transitions */
-html, body, #root, .top-nav-bar, .club-section-navbar, .apple-card, .fixture-card, .tie-card {
-  transition: background-color 0.25s ease, border-color 0.25s ease, color 0.25s ease;
-}
+/* Avoid non-composited color/background animations on root & navigation elements */
 
 /* Light Mode Root & Surfaces */
 html[data-theme="light"],
@@ -1297,7 +1303,7 @@ body[data-theme="light"],
   color: #FFFFFF !important;
   border: 1px solid rgba(0, 0, 0, 0.25) !important;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12);
-  transition: all 0.16s ease;
+  transition: transform 0.16s ease, opacity 0.16s ease;
 }
 
 [data-theme="light"] .top-nav-pill span,
@@ -1582,7 +1588,7 @@ body[data-theme="light"] .manage-section-btn,
   color: #FFFFFF !important;
   border: 1px solid rgba(0, 0, 0, 0.25) !important;
   box-shadow: 0 1px 4px rgba(0, 0, 0, 0.12) !important;
-  transition: all 0.16s ease !important;
+  transition: transform 0.16s ease, opacity 0.16s ease !important;
 }
 
 html[data-theme="light"] .top-nav-pill *,
@@ -1906,6 +1912,133 @@ body[data-theme="light"] .manage-section-btn.active:hover *,
 .tactics-hud-scroll::-webkit-scrollbar {
   display: none;
 }
+
+/* =========================================================================
+   WCAG AA (>= 4.5:1) Contrast Hardening & Dark-Locked Photo Surfaces
+   ========================================================================= */
+.team-link-btn {
+  min-height: 28px;
+  padding: 4px 2px;
+  display: inline-flex;
+  align-items: center;
+}
+
+html[data-theme="light"] body .dark-locked-surface {
+  color: #FFFFFF !important;
+}
+
+html[data-theme="light"] body .dark-locked-surface strong,
+html[data-theme="light"] body .dark-locked-surface [style*="color: #FFFFFF"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f),
+html[data-theme="light"] body .dark-locked-surface [style*="color:#FFFFFF"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f),
+html[data-theme="light"] body .dark-locked-surface [style*="rgb(255, 255, 255)"]:not(#_a):not(#_b):not(#_c):not(#_d):not(#_e):not(#_f) {
+  color: #FFFFFF !important;
+}
+
+[data-theme="light"] .dark-locked-surface [style*="color: #C2D6CB"],
+[data-theme="light"] .dark-locked-surface [style*="rgb(194, 214, 203)"] {
+  color: #E2EFE8 !important;
+}
+
+[data-theme="light"] .dark-locked-surface [style*="color: #8E8E93"],
+[data-theme="light"] .dark-locked-surface [style*="rgb(142, 142, 147)"] {
+  color: #D4D4D8 !important;
+}
+
+[data-theme="light"] .dark-locked-surface [style*="background: #000000"],
+[data-theme="light"] .dark-locked-surface [style*="background: rgb(0, 0, 0)"] {
+  background: #000000 !important;
+}
+
+[data-theme="light"] .dark-locked-surface [style*="background: #1C1C1E"],
+[data-theme="light"] .dark-locked-surface [style*="background: rgb(28, 28, 30)"] {
+  background: #1C1C1E !important;
+  color: #FFFFFF !important;
+}
+
+/* Light-mode readable secondary & accent colors on white (#FFFFFF) / #F2F2F7 cards */
+[data-theme="light"] [style*="color: #8E8E93"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color:#8E8E93"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="rgb(142, 142, 147)"]:not(.dark-locked-surface *) {
+  color: #52525B !important;
+}
+
+[data-theme="light"] input::placeholder,
+[data-theme="light"] textarea::placeholder {
+  color: #52525B !important;
+}
+
+[data-theme="light"] [style*="color: #FF9500"]:not(.dark-locked-surface *):not([style*="background: rgba(8,"]):not([style*="background: rgba(15,"]),
+[data-theme="light"] [style*="color:#FF9500"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: rgb(255, 149, 0)"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: #FF9F0A"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: rgb(255, 159, 10)"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: #FF9F5A"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: rgb(255, 159, 90)"]:not(.dark-locked-surface *) {
+  color: #8F4700 !important;
+}
+
+[data-theme="light"] [style*="color: #5CD685"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: rgb(92, 214, 133)"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: #6CE5A0"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: rgb(108, 229, 160)"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: #30D158"]:not(.dark-locked-surface *) {
+  color: #0E6637 !important;
+}
+
+[data-theme="light"] [style*="color: #4FA8FF"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: rgb(79, 168, 255)"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: #5AC8FA"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: rgb(90, 200, 250)"]:not(.dark-locked-surface *) {
+  color: #0B559F !important;
+}
+
+[data-theme="light"] [style*="color: #A67CFF"]:not(.dark-locked-surface *),
+[data-theme="light"] [style*="color: rgb(166, 124, 255)"]:not(.dark-locked-surface *) {
+  color: #5B21B6 !important;
+}
+
+[data-theme="light"] [style*="color: #FF453A"]:not(.dark-locked-surface *):not([style*="background: #FF453A"]),
+[data-theme="light"] [style*="color: rgb(255, 69, 58)"]:not(.dark-locked-surface *):not([style*="background: rgb(255, 69, 58)"]) {
+  color: #B91C1C !important;
+}
+
+/* Preserve dark text on solid amber/green buttons in light mode */
+[data-theme="light"] button[style*="background: #FF9500"],
+[data-theme="light"] button[style*="background: rgb(255, 149, 0)"],
+[data-theme="light"] span[style*="background: rgba(255, 149, 0, 0.92)"],
+[data-theme="light"] span[style*="background: rgba(255, 149, 0, 0.9)"] {
+  color: #10221B !important;
+}
+
+/* Footer dark-surface contrast preservation in light mode */
+[data-theme="light"] footer[style*="background: #000000"],
+[data-theme="light"] footer[style*="background: rgb(0, 0, 0)"] {
+  background: #18181B !important;
+  color: #D4D4D8 !important;
+}
+[data-theme="light"] footer[style*="background: #000000"] strong,
+[data-theme="light"] footer[style*="background: rgb(0, 0, 0)"] strong {
+  color: #FFFFFF !important;
+}
+[data-theme="light"] footer[style*="background: #000000"] [style*="color: #8E8E93"],
+[data-theme="light"] footer[style*="background: rgb(0, 0, 0)"] [style*="rgb(142, 142, 147)"] {
+  color: #D4D4D8 !important;
+}
+[data-theme="light"] footer[style*="background: #000000"] button[style*="color: #6CE5A0"],
+[data-theme="light"] footer[style*="background: rgb(0, 0, 0)"] button[style*="rgb(108, 229, 160)"] {
+  color: #6CE5A0 !important;
+}
+[data-theme="light"] footer[style*="background: #000000"] button[style*="color: #FF9500"],
+[data-theme="light"] footer[style*="background: rgb(0, 0, 0)"] button[style*="rgb(255, 149, 0)"] {
+  color: #FFB340 !important;
+}
+
+/* Dark mode subtle secondary text boost (#8E8E93 on #1C1C1E is 4.4:1 -> #A1A1AA is 6.7:1) */
+:root:not([data-theme="light"]) [style*="color: #8E8E93"],
+:root:not([data-theme="light"]) [style*="rgb(142, 142, 147)"] {
+  color: #A1A1AA !important;
+}
+
 
 
 

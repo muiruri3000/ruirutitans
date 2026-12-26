@@ -1,6 +1,6 @@
 // Team Analytics & Predictive Tournament Progression Engine for Ruiru Titans FC
 // Dynamically recalculates after every match played, walkover, or event recorded.
-import { compareFixturesByDate } from '../components/FixturesView';
+import { compareFixturesByDate } from './friendlyDate';
 
 export function computeFixtureScore(matchLike, homeId, awayId) {
   if (!matchLike) return { hs: 0, as: 0 };

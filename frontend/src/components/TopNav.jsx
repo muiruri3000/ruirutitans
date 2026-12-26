@@ -80,8 +80,12 @@ export default function TopNav({
           className="top-nav-brand"
         >
           <img
-            src={(typeof window !== 'undefined' && window.CLUB_LOGO_URL) || '/club-logo.jpg'}
-            alt="Ruiru Titans FC"
+            src="/club-logo-64w.webp"
+            alt=""
+            aria-hidden="true"
+            width="32"
+            height="32"
+            decoding="async"
             style={{
               width: '32px',
               height: '32px',
@@ -145,7 +149,7 @@ export default function TopNav({
                 minHeight: '34px',
                 whiteSpace: 'nowrap',
                 flexShrink: 0,
-                transition: 'all 0.15s ease',
+                transition: 'transform 0.15s ease, opacity 0.15s ease',
                 boxShadow: isLoginOpen || (!playerUser && !cmsUser) ? '0 2px 10px rgba(255, 149, 0, 0.25)' : 'none',
               }}
               aria-label="Account Login and Profile"

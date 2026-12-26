@@ -174,8 +174,13 @@ export default function AuthModal({
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '12px' }}>
             <img
-              src={(typeof window !== 'undefined' && window.CLUB_LOGO_URL) || '/club-logo.jpg'}
-              alt="Ruiru Titans"
+              src={(typeof window !== 'undefined' && window.CLUB_LOGO_URL) || '/club-logo-128w.webp'}
+              alt=""
+              aria-hidden="true"
+              width="42"
+              height="42"
+              loading="lazy"
+              decoding="async"
               style={{ width: '42px', height: '42px', borderRadius: '8px', objectFit: 'contain' }}
             />
             <div>

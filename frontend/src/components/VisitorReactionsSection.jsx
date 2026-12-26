@@ -859,25 +859,44 @@ export default function VisitorReactionsSection({
 
         {/* Carousel Pagination Dots */}
         {totalSlides > 1 && (
-          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '6px', marginTop: '18px' }}>
-            {Array.from({ length: totalSlides }).map((_, idx) => (
-              <button
-                key={idx}
-                type="button"
-                onClick={() => setActiveSlide(idx)}
-                aria-label={`Go to slide ${idx + 1}`}
-                style={{
-                  width: activeSlide === idx ? '20px' : '6px',
-                  height: '6px',
-                  borderRadius: '3px',
-                  background: activeSlide === idx ? '#FF9500' : 'rgba(255, 255, 255, 0.2)',
-                  border: 'none',
-                  cursor: 'pointer',
-                  padding: 0,
-                  transition: 'all 0.25s ease',
-                }}
-              />
-            ))}
+          <div style={{ display: 'flex', justifyContent: 'center', alignItems: 'center', gap: '2px', marginTop: '14px' }}>
+            {Array.from({ length: totalSlides }).map((_, idx) => {
+              const isActive = activeSlide === idx;
+              return (
+                <button
+                  key={idx}
+                  type="button"
+                  onClick={() => setActiveSlide(idx)}
+                  aria-label={`Go to slide ${idx + 1}`}
+                  aria-current={isActive ? 'true' : undefined}
+                  style={{
+                    minWidth: '28px',
+                    minHeight: '28px',
+                    background: 'transparent',
+                    border: 'none',
+                    cursor: 'pointer',
+                    padding: '0 2px',
+                    display: 'inline-flex',
+                    alignItems: 'center',
+                    justifyContent: 'center',
+                  }}
+                >
+                  <span
+                    aria-hidden="true"
+                    className="carousel-dot-indicator"
+                    style={{
+                      width: '20px',
+                      height: '6px',
+                      borderRadius: '999px',
+                      background: isActive ? '#FF9500' : 'rgba(142, 142, 147, 0.5)',
+                      transform: isActive ? 'scaleX(1)' : 'scaleX(0.35)',
+                      transition: 'transform 0.2s ease, opacity 0.2s ease',
+                      display: 'block',
+                    }}
+                  />
+                </button>
+              );
+            })}
           </div>
         )}
       </div>

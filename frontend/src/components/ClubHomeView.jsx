@@ -1,8 +1,11 @@
 import React, { useState, useEffect, useMemo, useCallback } from 'react';
-import { compareFixturesByDate } from './FixturesView';
 import VisitorReactionsSection from './VisitorReactionsSection';
 import { api } from '../api/client';
-import { formatFriendlyDate } from '../utils/friendlyDate';
+import {
+  formatFriendlyDate,
+  compareFixturesByDate,
+  getOptimizedMediaUrl,
+} from '../utils/friendlyDate';
 
 const JERSEY_ROWS = [
   {
@@ -41,6 +44,8 @@ const JERSEY_ROWS = [
 
 function JerseyRowCarousel({
   row,
+  rowIndex = 0,
+  deferMediaUntilHydrated = false,
   photos = [],
   onPhotoClick,
   isCmsMode,
@@ -70,8 +75,34 @@ function JerseyRowCarousel({
   }, [photos, pageSize]);
 
   const [activePageIdx, setActivePageIdx] = useState(0);
+  const [loadedPages, setLoadedPages] = useState(() => new Set([0]));
   const [isPaused, setIsPaused] = useState(false);
   const [touchStartX, setTouchStartX] = useState(null);
+
+  useEffect(() => {
+    if (pages.length === 0) return;
+    setLoadedPages((prev) => {
+      const nextIdx = (activePageIdx + 1) % pages.length;
+      if (prev.has(activePageIdx) && (activePageIdx === 0 || prev.has(nextIdx))) return prev;
+      const next = new Set(prev);
+      next.add(activePageIdx);
+      if (activePageIdx > 0) next.add(nextIdx);
+      return next;
+    });
+  }, [activePageIdx, pages.length]);
+
+  useEffect(() => {
+    if (deferMediaUntilHydrated || pages.length <= 1) return;
+    const t = setTimeout(() => {
+      setLoadedPages((prev) => {
+        if (prev.has(1)) return prev;
+        const next = new Set(prev);
+        next.add(1);
+        return next;
+      });
+    }, 2800 + rowIndex * 400);
+    return () => clearTimeout(t);
+  }, [deferMediaUntilHydrated, pages.length, rowIndex]);
 
   // Auto-advance carousel smoothly at row's specific speed
   useEffect(() => {
@@ -157,7 +188,7 @@ function JerseyRowCarousel({
           >
             👕 {row.tag}
           </span>
-          <h3
+          <h2
             className="scoreboard"
             style={{
               fontSize: '22px',
@@ -167,7 +198,7 @@ function JerseyRowCarousel({
             }}
           >
             {row.label}
-          </h3>
+          </h2>
         </div>
 
         <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -243,7 +274,7 @@ function JerseyRowCarousel({
 
           {/* Prev & Next mini buttons in header */}
           {pages.length > 1 && (
-            <div style={{ display: 'inline-flex', gap: '4px' }}>
+            <div style={{ display: 'inline-flex', gap: '6px' }}>
               <button
                 type="button"
                 onClick={handlePrev}
@@ -253,10 +284,15 @@ function JerseyRowCarousel({
                   border: '1px solid rgba(255, 255, 255, 0.1)',
                   color: '#FFFFFF',
                   borderRadius: '6px',
-                  padding: '3px 8px',
-                  fontSize: '13px',
+                  minWidth: '30px',
+                  minHeight: '30px',
+                  padding: '4px 8px',
+                  fontSize: '14px',
                   fontWeight: 900,
                   cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
                 ‹
@@ -270,10 +306,15 @@ function JerseyRowCarousel({
                   border: '1px solid rgba(255, 255, 255, 0.1)',
                   color: '#FFFFFF',
                   borderRadius: '6px',
-                  padding: '3px 8px',
-                  fontSize: '13px',
+                  minWidth: '30px',
+                  minHeight: '30px',
+                  padding: '4px 8px',
+                  fontSize: '14px',
                   fontWeight: 900,
                   cursor: 'pointer',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
                 }}
               >
                 ›
@@ -364,6 +405,7 @@ function JerseyRowCarousel({
                   >
                     {/* Photo Display Column */}
                     <div
+                      className="dark-locked-surface"
                       onClick={() => onPhotoClick && onPhotoClick(item)}
                       style={{
                         position: 'relative',
@@ -379,17 +421,25 @@ function JerseyRowCarousel({
                       }}
                       title="Click to view full-size photo"
                     >
-                      <img
-                        src={item.image}
-                        alt={item.title}
-                        style={{
-                          maxWidth: '100%',
-                          maxHeight: '100%',
-                          objectFit: 'contain',
-                          display: 'block',
-                          transition: 'transform 0.25s ease',
-                        }}
-                      />
+                      {!deferMediaUntilHydrated && (pageIndex === 0 || loadedPages.has(pageIndex)) && (
+                        <img
+                          src={getOptimizedMediaUrl(item.image, 480)}
+                          alt={`${row.tag} — ${item.title}`}
+                          width="480"
+                          height="360"
+                          loading={rowIndex === 0 && pageIndex === 0 ? 'eager' : 'lazy'}
+                          decoding="async"
+                          style={{
+                            maxWidth: '100%',
+                            maxHeight: '100%',
+                            width: 'auto',
+                            height: 'auto',
+                            objectFit: 'contain',
+                            display: 'block',
+                            transition: 'transform 0.25s ease',
+                          }}
+                        />
+                      )}
                       {item.badge && (
                         <span
                           style={{
@@ -414,8 +464,8 @@ function JerseyRowCarousel({
                           position: 'absolute',
                           bottom: '8px',
                           right: '8px',
-                          background: 'rgba(8, 32, 24, 0.88)',
-                          color: '#8E8E93',
+                          background: 'rgba(8, 32, 24, 0.92)',
+                          color: '#E5E7EB',
                           fontSize: '9.5px',
                           padding: '2px 7px',
                           borderRadius: '5px',
@@ -437,7 +487,7 @@ function JerseyRowCarousel({
                         justifyContent: 'space-between',
                       }}
                     >
-                      <h4
+                      <h3
                         className="scoreboard"
                         style={{
                           fontSize: '16px',
@@ -448,7 +498,7 @@ function JerseyRowCarousel({
                         }}
                       >
                         {item.title}
-                      </h4>
+                      </h3>
 
                       <button
                         type="button"
@@ -459,12 +509,13 @@ function JerseyRowCarousel({
                           border: '1px solid rgba(255, 255, 255, 0.1)',
                           borderRadius: '6px',
                           padding: '6px 10px',
+                          minHeight: '32px',
                           fontSize: '11px',
                           fontWeight: 700,
                           cursor: 'pointer',
                           width: '100%',
                           textAlign: 'center',
-                          transition: 'all 0.18s ease',
+                          transition: 'transform 0.18s ease, opacity 0.18s ease',
                         }}
                         onMouseEnter={(e) => {
                           e.currentTarget.style.background = '#FF9500';
@@ -577,28 +628,47 @@ function JerseyRowCarousel({
             display: 'flex',
             justifyContent: 'center',
             alignItems: 'center',
-            gap: '8px',
+            gap: '4px',
             paddingTop: '4px',
           }}
         >
-          {pages.map((_, pIdx) => (
-            <button
-              key={pIdx}
-              type="button"
-              aria-label={`Go to kit page ${pIdx + 1}`}
-              onClick={() => setActivePageIdx(pIdx)}
-              style={{
-                width: pIdx === activePageIdx ? '24px' : '8px',
-                height: '8px',
-                borderRadius: '999px',
-                border: 'none',
-                background: pIdx === activePageIdx ? '#FF9500' : 'rgba(255,255,255,0.25)',
-                cursor: 'pointer',
-                transition: 'all 0.2s ease',
-                padding: 0,
-              }}
-            />
-          ))}
+          {pages.map((_, pIdx) => {
+            const isActive = pIdx === activePageIdx;
+            return (
+              <button
+                key={pIdx}
+                type="button"
+                aria-label={`Go to kit page ${pIdx + 1}`}
+                aria-current={isActive ? 'true' : undefined}
+                onClick={() => setActivePageIdx(pIdx)}
+                style={{
+                  minWidth: '28px',
+                  minHeight: '28px',
+                  border: 'none',
+                  background: 'transparent',
+                  cursor: 'pointer',
+                  padding: '0 2px',
+                  display: 'inline-flex',
+                  alignItems: 'center',
+                  justifyContent: 'center',
+                }}
+              >
+                <span
+                  aria-hidden="true"
+                  className="carousel-dot-indicator"
+                  style={{
+                    width: '22px',
+                    height: '8px',
+                    borderRadius: '999px',
+                    background: isActive ? '#FF9500' : 'rgba(142, 142, 147, 0.5)',
+                    transform: isActive ? 'scaleX(1)' : 'scaleX(0.36)',
+                    transition: 'transform 0.2s ease, opacity 0.2s ease',
+                    display: 'block',
+                  }}
+                />
+              </button>
+            );
+          })}
         </div>
       )}
     </section>
@@ -616,6 +686,7 @@ const FIXTURE_CATEGORIES = [
 
 export default function ClubHomeView({
   homepageData,
+  deferMediaUntilHydrated = false,
   categoriesData,
   isCmsMode,
   cmsUser,
@@ -634,8 +705,35 @@ export default function ClubHomeView({
   const canAddFixtures = Boolean(cmsUser || playerUser?.permissions?.manage_fixtures);
 
   const [activeMainIdx, setActiveMainIdx] = useState(0);
+  const [loadedMainSlides, setLoadedMainSlides] = useState(() => new Set([0]));
   const [isPaused, setIsPaused] = useState(false);
+
+  useEffect(() => {
+    if (slides.length === 0) return;
+    setLoadedMainSlides((prev) => {
+      const nextIdx = (activeMainIdx + 1) % slides.length;
+      if (prev.has(activeMainIdx) && (activeMainIdx === 0 || prev.has(nextIdx))) return prev;
+      const next = new Set(prev);
+      next.add(activeMainIdx);
+      if (activeMainIdx > 0) next.add(nextIdx);
+      return next;
+    });
+  }, [activeMainIdx, slides.length]);
+
+  useEffect(() => {
+    if (deferMediaUntilHydrated || slides.length <= 1) return;
+    const t = setTimeout(() => {
+      setLoadedMainSlides((prev) => {
+        if (prev.has(1)) return prev;
+        const next = new Set(prev);
+        next.add(1);
+        return next;
+      });
+    }, 2800);
+    return () => clearTimeout(t);
+  }, [deferMediaUntilHydrated, slides.length]);
   const [selectedFixtureCat, setSelectedFixtureCat] = useState('all');
+  const [showAllFixtures, setShowAllFixtures] = useState(false);
   const [lightboxImage, setLightboxImage] = useState(null);
   const [mainTouchStartX, setMainTouchStartX] = useState(null);
 
@@ -1081,7 +1179,7 @@ export default function ClubHomeView({
                 >
                   📸 OFFICIAL CLUB GALLERY
                 </span>
-                <h3
+                <h2
                   className="scoreboard"
                   style={{
                     fontSize: '22px',
@@ -1091,7 +1189,7 @@ export default function ClubHomeView({
                   }}
                 >
                   MATCHDAY &amp; CLUB HIGHLIGHTS
-                </h3>
+                </h2>
               </div>
 
               <div style={{ display: 'flex', alignItems: 'center', gap: '8px', flexWrap: 'wrap' }}>
@@ -1217,7 +1315,7 @@ export default function ClubHomeView({
                       }}
                     >
                       <div
-                        className="main-card-hover"
+                        className="main-card-hover dark-locked-surface"
                         style={{
                           position: 'relative',
                           minHeight: '400px',
@@ -1228,39 +1326,46 @@ export default function ClubHomeView({
                           display: 'flex',
                           flexDirection: 'column',
                           justifyContent: 'flex-end',
-                          background: '#121212',
+                          background: '#0B120F',
                         }}
                       >
-                        {/* Ambient Blurred Backdrop */}
+                        {/* Ambient GPU-Friendly Radial Backdrop (zero duplicate image download) */}
                         <div
                           style={{
                             position: 'absolute',
                             inset: 0,
-                            backgroundImage: `url(${slide.image})`,
-                            backgroundSize: 'cover',
-                            backgroundPosition: 'center',
-                            filter: 'blur(18px) brightness(0.35)',
-                            transform: 'scale(1.08)',
+                            background: 'radial-gradient(circle at 50% 42%, rgba(255, 149, 0, 0.16) 0%, rgba(15, 38, 29, 0.9) 55%, #090D0B 100%)',
                             zIndex: 0,
                           }}
                         />
 
                         {/* Sharp Contained Image */}
-                        <img
-                          src={slide.image}
-                          alt={slide.title || 'Ruiru Titans Gallery'}
-                          style={{
-                            position: 'absolute',
-                            inset: 0,
-                            width: '100%',
-                            height: '100%',
-                            maxWidth: '100%',
-                            maxHeight: '100%',
-                            objectFit: 'contain',
-                            objectPosition: 'center',
-                            zIndex: 1,
-                          }}
-                        />
+                        {!deferMediaUntilHydrated && (sIdx === 0 || loadedMainSlides.has(sIdx)) && (
+                          <img
+                            src={getOptimizedMediaUrl(slide.image, 960)}
+                            alt={
+                              slide.subtitle
+                                ? `${slide.title || 'Ruiru Titans'} — ${slide.subtitle}`
+                                : `${slide.title || 'Ruiru Titans'} matchday highlight`
+                            }
+                            width="960"
+                            height="720"
+                            fetchPriority={sIdx === 0 ? 'high' : 'low'}
+                            loading={sIdx === 0 ? 'eager' : 'lazy'}
+                            decoding={sIdx === 0 ? 'sync' : 'async'}
+                            style={{
+                              position: 'absolute',
+                              inset: 0,
+                              width: '100%',
+                              height: '100%',
+                              maxWidth: '100%',
+                              maxHeight: '100%',
+                              objectFit: 'contain',
+                              objectPosition: 'center',
+                              zIndex: 1,
+                            }}
+                          />
+                        )}
 
                         {/* Vignette Overlay */}
                         <div
@@ -1320,7 +1425,7 @@ export default function ClubHomeView({
 
                         {/* Bottom Caption Content */}
                         <div style={{ position: 'relative', zIndex: 3, padding: '22px 24px 20px', maxWidth: '850px' }}>
-                          <h4
+                          <h3
                             className="scoreboard"
                             style={{
                               fontSize: 'clamp(22px, 3.5vw, 32px)',
@@ -1331,7 +1436,7 @@ export default function ClubHomeView({
                             }}
                           >
                             {slide.title}
-                          </h4>
+                          </h3>
                           {slide.subtitle && (
                             <p
                               style={{
@@ -1542,26 +1647,45 @@ export default function ClubHomeView({
                   >
                     ‹
                   </button>
-                  <div style={{ display: 'flex', gap: '6px', maxWidth: '280px', overflowX: 'auto', padding: '4px 0' }}>
-                    {slides.map((_, sIdx) => (
-                      <button
-                        key={sIdx}
-                        type="button"
-                        aria-label={`Go to slide ${sIdx + 1}`}
-                        onClick={() => setActiveMainIdx(sIdx)}
-                        style={{
-                          width: sIdx === activeMainIdx ? '24px' : '8px',
-                          height: '8px',
-                          borderRadius: '999px',
-                          border: 'none',
-                          background: sIdx === activeMainIdx ? '#FF9500' : 'rgba(255,255,255,0.3)',
-                          cursor: 'pointer',
-                          transition: 'all 0.2s ease',
-                          padding: 0,
-                          flexShrink: 0,
-                        }}
-                      />
-                    ))}
+                  <div style={{ display: 'flex', gap: '2px', maxWidth: '280px', overflowX: 'auto', padding: '2px 0' }}>
+                    {slides.map((_, sIdx) => {
+                      const isActive = sIdx === activeMainIdx;
+                      return (
+                        <button
+                          key={sIdx}
+                          type="button"
+                          aria-label={`Go to slide ${sIdx + 1}`}
+                          aria-current={isActive ? 'true' : undefined}
+                          onClick={() => setActiveMainIdx(sIdx)}
+                          style={{
+                            minWidth: '28px',
+                            minHeight: '28px',
+                            border: 'none',
+                            background: 'transparent',
+                            cursor: 'pointer',
+                            padding: '0 2px',
+                            flexShrink: 0,
+                            display: 'inline-flex',
+                            alignItems: 'center',
+                            justifyContent: 'center',
+                          }}
+                        >
+                          <span
+                            aria-hidden="true"
+                            className="carousel-dot-indicator"
+                            style={{
+                              width: '22px',
+                              height: '8px',
+                              borderRadius: '999px',
+                              background: isActive ? '#FF9500' : 'rgba(142, 142, 147, 0.5)',
+                              transform: isActive ? 'scaleX(1)' : 'scaleX(0.36)',
+                              transition: 'transform 0.2s ease, opacity 0.2s ease',
+                              display: 'block',
+                            }}
+                          />
+                        </button>
+                      );
+                    })}
                   </div>
                   <button
                     type="button"
@@ -1588,10 +1712,12 @@ export default function ClubHomeView({
           </section>
 
           {/* 2. JERSEY PHOTO CAROUSELS: U13, U15, U17, WAZAE (SLIDING AT DIFFERENT SPEEDS) */}
-          {JERSEY_ROWS.map((row) => (
+          {JERSEY_ROWS.map((row, rowIdx) => (
             <JerseyRowCarousel
               key={row.key}
               row={row}
+              rowIndex={rowIdx}
+              deferMediaUntilHydrated={deferMediaUntilHydrated}
               photos={jerseys[row.key] || []}
               onPhotoClick={(item) => setLightboxImage(item)}
               isCmsMode={isCmsMode}
@@ -1666,9 +1792,9 @@ export default function ClubHomeView({
                   </button>
                 )}
               </div>
-              <h3 className="scoreboard" style={{ fontSize: '26px', color: '#FFFFFF', margin: '4px 0 2px', letterSpacing: '0.04em' }}>
+              <h2 className="scoreboard" style={{ fontSize: '26px', color: '#FFFFFF', margin: '4px 0 2px', letterSpacing: '0.04em' }}>
                 UPCOMING FIXTURES
-              </h3>
+              </h2>
               <div style={{ fontSize: '12px', color: '#8E8E93' }}>
                 Complete schedule across Internal, Friendly, Tournament, League &amp; Cup
               </div>
@@ -1912,7 +2038,7 @@ export default function ClubHomeView({
                 No upcoming {selectedFixtureCat !== 'all' ? selectedFixtureCat : ''} fixtures scheduled.
               </div>
             ) : (
-              filteredFixtures.map((fix, idx) => {
+              (showAllFixtures ? filteredFixtures : filteredFixtures.slice(0, 12)).map((fix, idx) => {
                 const catMeta =
                   FIXTURE_CATEGORIES.find((c) => c.key === (fix.category || '').toLowerCase()) ||
                   FIXTURE_CATEGORIES[4];
@@ -2183,6 +2309,29 @@ export default function ClubHomeView({
             )}
           </div>
 
+          {filteredFixtures.length > 12 && (
+            <button
+              type="button"
+              onClick={() => setShowAllFixtures((v) => !v)}
+              style={{
+                width: '100%',
+                background: '#1C1C1E',
+                color: '#EBEBF5',
+                border: '1px solid rgba(255, 255, 255, 0.14)',
+                borderRadius: '8px',
+                padding: '9px 14px',
+                minHeight: '38px',
+                fontSize: '12px',
+                fontWeight: 800,
+                cursor: 'pointer',
+              }}
+            >
+              {showAllFixtures
+                ? '▲ Show Fewer Upcoming Fixtures (Top 12)'
+                : `▼ Show All ${filteredFixtures.length} Upcoming Fixtures`}
+            </button>
+          )}
+
           <div style={{ display: 'grid', gridTemplateColumns: onNavigateFriendlies ? '1fr 1fr' : '1fr', gap: '8px' }}>
             {onNavigateFriendlies && (
               <button
@@ -2252,9 +2401,12 @@ export default function ClubHomeView({
             }}
           >
             <img
-              src={lightboxImage.image}
-              alt={lightboxImage.title}
-              style={{ width: '100%', maxHeight: '380px', objectFit: 'contain', borderRadius: '10px' }}
+              src={getOptimizedMediaUrl(lightboxImage.image, 1280)}
+              alt={lightboxImage.title || 'Preview'}
+              width="1280"
+              height="960"
+              decoding="async"
+              style={{ width: '100%', height: 'auto', maxHeight: '380px', objectFit: 'contain', borderRadius: '10px' }}
             />
             <h3 className="scoreboard" style={{ fontSize: '24px', color: '#FFFFFF', margin: '12px 0 4px' }}>
               {lightboxImage.title}

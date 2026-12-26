@@ -1,0 +1,22 @@
+# Ruiru Titans Football Club
+
+> Official digital club portal, live tournament engine, youth academy hub (U13, U15, U17, and Wazae Veterans), and governed Model Context Protocol (MCP) AI assistant for Ruiru Titans FC in Ruiru, Kiambu County, Kenya.
+
+Ruiru Titans FC operates structured community and youth football competitions, live standings, matchday fixtures, cup knockout brackets, verified player transfers, referee assignments, matchday duty rosters, and deterministic AI analytics grounded over live club databases.
+
+## Official Club Portal
+
+- [Club Homepage & Matchday Gallery](https://ruirutitans.com/): Official matchday highlights, youth & veteran kit showcases, fan reactions wall, and upcoming fixtures.
+- [Championship & League Standings](https://ruirutitans.com/#table): Real-time points table, goal difference, form guide, and head-to-head comparisons.
+- [Fixtures & Match Results](https://ruirutitans.com/#fixtures): Full season schedule, match reports, scorers, cards, and walkover records.
+- [Cup Progression & Knockout Brackets](https://ruirutitans.com/#cup): Group-stage standings and knockout progression trees.
+- [Player Statistics & Leaderboards](https://ruirutitans.com/#stats): Golden boot top scorers, clean sheets, disciplinary cards, and weekly MVP awards.
+- [Certified Transfers Ledger](https://ruirutitans.com/#transfers): Public record of approved permanent, loan, and free-agent squad movements.
+- [Club Friendlies & Youth Squads](https://ruirutitans.com/#friendlies): Senior, Under-13, Under-15, Under-17, Under-21, and Wazae friendly fixtures.
+
+## Governed AI & Agentic Resources
+
+- [Agentic Resource Discovery Manifest](https://ruirutitans.com/.well-known/ard.json): ARD v0.9 capability catalog for discovering Ruiru Titans MCP servers and AI agents.
+- [Governed MCP Server Gateway](https://ruirutitans.com/api/mcp/): Deterministic read-only Model Context Protocol server exposing 20 structured football analytics tools (`list_categories`, `get_standings`, `get_fixtures`, `get_top_scorers`, `get_team_roster`, `get_cup_brackets`, `get_h2h_comparison`, and more).
+- [Ruiru Titans AI Assistant](https://ruirutitans.com/api/ai/): Grounded club AI assistant answering standings, fixture, squad, and statistical queries with zero-hallucination database tool execution.
+- [XML Sitemap](https://ruirutitans.com/sitemap.xml): Canonical crawlable URL index for search engines and web agents.

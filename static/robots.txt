@@ -1,6 +1,9 @@
 User-agent: *
 Allow: /
+Allow: /api/mcp/
+Allow: /api/ai/
 Disallow: /admin/
 Disallow: /api/
 
 Sitemap: https://ruirutitans.com/sitemap.xml
+Agentmap: https://ruirutitans.com/.well-known/ard.json

@@ -1,15 +1,18 @@
 import React, { useState, useEffect, useRef, useMemo, lazy, Suspense } from 'react';
 import TopNav from './components/TopNav';
 import ClubHomeView from './components/ClubHomeView';
-import TableView from './components/TableView';
-import FixturesView, { compareFixturesByDate, getFixtureDateSortValue } from './components/FixturesView';
 import ThemeFloatingToggle from './components/ThemeFloatingToggle';
-import { openCategoryFixturesResultsPDF } from './utils/pdfExport';
-import { formatFriendlyDate } from './utils/friendlyDate';
+import {
+  formatFriendlyDate,
+  compareFixturesByDate,
+  getFixtureDateSortValue,
+} from './utils/friendlyDate';
 import { api, sanitizeExMilitaryFixtures } from './api/client';
-import { DEFAULT_TITANS_STATE, CORE_FIVE_TEAMS } from './data/defaultState';
+import { INITIAL_SHELL_STATE, CORE_FIVE_TEAMS } from './data/coreState';
 
 // Lazy-loaded heavy views & modals to keep initial bundle lean
+const TableView = lazy(() => import('./components/TableView'));
+const FixturesView = lazy(() => import('./components/FixturesView'));
 const CupProgressionView = lazy(() => import('./components/CupProgressionView'));
 const StatsView = lazy(() => import('./components/StatsView'));
 const PredictionsView = lazy(() => import('./components/PredictionsView'));
@@ -352,7 +355,15 @@ export default function App() {
         }
       }
     } catch {}
-    return DEFAULT_TITANS_STATE;
+    return INITIAL_SHELL_STATE;
+  });
+  const [isHydratingServer, setIsHydratingServer] = useState(() => {
+    try {
+      if (typeof window !== 'undefined') {
+        return !localStorage.getItem('ruiru_titans_react_state');
+      }
+    } catch {}
+    return false;
   });
   const [syncStatus, setSyncStatus] = useState('synced'); // 'synced' | 'saving' | 'error'
 
@@ -549,16 +560,6 @@ export default function App() {
           Object.keys(nextCategories).forEach((k) => {
             let cat = nextCategories[k];
             if (cat && cat.mode === 'league' && Array.isArray(cat.fixtures)) {
-              // Self-heal stale caches or TBD schedules: ensure canonical 56-match rewired schedule
-              const defaultCat = DEFAULT_TITANS_STATE.categories[k];
-              const hasTbdFixtures = cat.fixtures.some((f) => f.date === 'TBD' || String(f.date || '').includes('TBD'));
-              if ((cat.fixtures.length < 56 || hasTbdFixtures) && defaultCat && Array.isArray(defaultCat.fixtures) && defaultCat.fixtures.length === 56) {
-                const playedMap = new Map(cat.fixtures.filter((f) => f.played || (f.events && f.events.length > 0) || f.walkover).map((f) => [f.id, f]));
-                const mergedFixtures = defaultCat.fixtures.map((f) => playedMap.get(f.id) || f);
-                cat = { ...cat, fixtures: mergedFixtures };
-                nextCategories[k] = cat;
-              }
-
               const hasAppendedFixtures = cat.fixtures.some((f) => String(f.id || '').startsWith('REAL-F4') || String(f.id || '').startsWith('REAL-F5'));
               const f4 = cat.fixtures.find((f) => f.id === 'F4');
               const f4IsEarlyGame2 = f4 && (f4.home === 'BAL' || f4.away === 'BAL') && !f4.played;
@@ -622,9 +623,13 @@ export default function App() {
         } catch {}
       } catch (err) {
         console.warn('Could not load from API, using fallback state', err);
+      } finally {
+        setIsHydratingServer(false);
       }
     }
-    init();
+    const safetyTimer = setTimeout(() => setIsHydratingServer(false), 1200);
+    init().finally(() => clearTimeout(safetyTimer));
+    return () => clearTimeout(safetyTimer);
   }, []);
 
   // Commit and sync function (debounced so UI clicks/selects never freeze)
@@ -3495,7 +3500,6 @@ export default function App() {
         fontFamily: 'Inter, sans-serif',
         display: 'flex',
         flexDirection: 'column',
-        transition: 'background-color 0.25s ease, color 0.25s ease',
       }}
     >
       {/* Top Bar with Sign In to Manager Dashboard Link & Player Auth (Hidden on standalone tactics page) */}
@@ -3538,7 +3542,7 @@ export default function App() {
         {/* STUNNING HERO BANNER (Hidden on dedicated tactics board page) */}
         {!isDedicatedTacticsMode && (
           <section
-            className="hero-banner"
+            className="hero-banner dark-locked-surface"
             style={{
               background: 'radial-gradient(circle at 85% 20%, rgba(255, 149, 0, 0.22) 0%, rgba(15, 46, 36, 0.96) 55%, #000000 100%)',
               border: '1px solid rgba(255, 255, 255, 0.1)',
@@ -4133,7 +4137,11 @@ export default function App() {
               </div>
               <button
                 type="button"
-                onClick={() => openCategoryFixturesResultsPDF(activeCategoryKey)}
+                onClick={() =>
+                  import('./utils/pdfExport').then(({ openCategoryFixturesResultsPDF }) =>
+                    openCategoryFixturesResultsPDF(activeCategoryKey)
+                  )
+                }
                 style={{
                   background: '#000000',
                   color: '#FFFFFF',
@@ -4162,6 +4170,7 @@ export default function App() {
         {currentView === 'home' && (
           <ClubHomeView
             homepageData={data.homepage}
+            deferMediaUntilHydrated={isHydratingServer}
             categoriesData={data.categories}
             isCmsMode={isCmsMode}
             cmsUser={cmsUser}
@@ -5309,11 +5318,12 @@ export default function App() {
 
       {/* Club Footer with Manager Dashboard Sign-In Link */}
       <footer
+        className="dark-locked-surface"
         style={{
-          background: '#000000',
+          background: '#090A0B',
           borderTop: '1px solid #1C1C1E',
           padding: '24px 20px',
-          color: '#8E8E93',
+          color: '#D4D4D8',
           fontSize: '12px',
         }}
       >
@@ -5330,8 +5340,9 @@ export default function App() {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <img
-              src={(typeof window !== 'undefined' && window.CLUB_LOGO_URL) || '/club-logo-128w.webp'}
-              alt="Ruiru Titans"
+              src="/club-logo-64w.webp"
+              alt=""
+              aria-hidden="true"
               width="28"
               height="28"
               loading="lazy"
@@ -5358,6 +5369,8 @@ export default function App() {
                 fontSize: '12px',
                 cursor: 'pointer',
                 textDecoration: 'underline',
+                minHeight: '32px',
+                padding: '6px 4px',
               }}
             >
               {playerUser ? `Logged in: ${playerUser.name}` : 'Player Voting Sign-In'}
@@ -5381,6 +5394,8 @@ export default function App() {
                   fontSize: '12px',
                   cursor: 'pointer',
                   textDecoration: 'underline',
+                  minHeight: '32px',
+                  padding: '6px 4px',
                 }}
               >
                 {cmsUser && isCmsMode ? 'Manager Dashboard' : 'Open Manager Dashboard'}
@@ -5401,15 +5416,17 @@ export default function App() {
       )}
 
       {/* Dual Sign-In Modal (CMS Manager + Player Voting) */}
-      <AuthModal
-        isOpen={authModal.open}
-        initialMode={authModal.tab}
-        categories={data.categories}
-        activeCategoryKey={activeCategoryKey}
-        onClose={() => setAuthModal({ ...authModal, open: false })}
-        onCmsSuccess={handleCmsLoginSuccess}
-        onPlayerSuccess={handlePlayerLoginSuccess}
-      />
+      {authModal.open && (
+        <AuthModal
+          isOpen={authModal.open}
+          initialMode={authModal.tab}
+          categories={data.categories}
+          activeCategoryKey={activeCategoryKey}
+          onClose={() => setAuthModal({ ...authModal, open: false })}
+          onCmsSuccess={handleCmsLoginSuccess}
+          onPlayerSuccess={handlePlayerLoginSuccess}
+        />
+      )}
 
       {/* Team Analytics & Profile Modal */}
       {teamModalState.open && (

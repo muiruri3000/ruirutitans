@@ -1,5 +1,5 @@
 import React, { useState, useMemo, useEffect } from 'react';
-import { formatDateWithTime, parseDaysConfig } from './FixturesView';
+import { formatDateWithTime, parseDaysConfig } from '../utils/friendlyDate';
 import { openCategoryFixturesResultsPDF } from '../utils/pdfExport';
 
 function computeFixtureScore(matchLike, homeId, awayId) {

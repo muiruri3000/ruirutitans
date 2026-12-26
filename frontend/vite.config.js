@@ -1,8 +1,22 @@
+import crypto from 'node:crypto';
 import { defineConfig } from 'vite';
 import react from '@vitejs/plugin-react';
 
+function cacheBustEntryTagsPlugin() {
+  const buildId = crypto.randomBytes(5).toString('hex');
+  return {
+    name: 'cache-bust-entry-tags',
+    transformIndexHtml(html) {
+      return html
+        .replace(/(\/static\/js\/titans\.js)(?!\?)/g, `$1?v=${buildId}`)
+        .replace(/(\/static\/css\/titans\.css)(?!\?)/g, `$1?v=${buildId}`)
+        .replace(/(\/static\/bootstrap-init\.js)(?!\?)/g, `$1?v=${buildId}`);
+    },
+  };
+}
+
 export default defineConfig({
-  plugins: [react()],
+  plugins: [react(), cacheBustEntryTagsPlugin()],
   base: '/static/',
   build: {
     target: 'es2022',
@@ -11,7 +25,7 @@ export default defineConfig({
     rollupOptions: {
       output: {
         entryFileNames: 'js/titans.js',
-        chunkFileNames: 'js/[name].js',
+        chunkFileNames: 'js/[name]-[hash].js',
         manualChunks: {
           vendor: ['react', 'react-dom'],
           icons: ['lucide-react'],
@@ -20,7 +34,7 @@ export default defineConfig({
           if (assetInfo.name && assetInfo.name.endsWith('.css')) {
             return 'css/titans.css';
           }
-          return 'assets/[name].[ext]';
+          return 'assets/[name]-[hash].[ext]';
         },
       },
     },
@@ -52,4 +66,3 @@ export default defineConfig({
     },
   },
 });
-

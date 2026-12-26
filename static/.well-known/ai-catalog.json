@@ -1,0 +1,56 @@
+{
+  "specVersion": "0.9",
+  "host": {
+    "displayName": "Ruiru Titans Football Club",
+    "identifier": "ruirutitans.com",
+    "documentationUrl": "https://ruirutitans.com/llms.txt",
+    "logoUrl": "https://ruirutitans.com/club-logo-128w.webp"
+  },
+  "entries": [
+    {
+      "identifier": "urn:air:ruirutitans.com:mcp-gateway:mcp-server",
+      "displayName": "Ruiru Titans Football Analytics MCP Server",
+      "description": "Governed Model Context Protocol (MCP) server providing deterministic live access to Ruiru Titans FC league standings, matchday fixtures, top scorers, cup knockout brackets, squad rosters, transfers, and head-to-head analytics.",
+      "type": "application/mcp-server-card+json",
+      "version": "1.0.0",
+      "url": "https://ruirutitans.com/api/mcp/",
+      "capabilities": [
+        "list_categories",
+        "get_standings",
+        "get_fixtures",
+        "get_top_scorers",
+        "get_player_details",
+        "get_team_roster",
+        "get_active_transfers",
+        "get_cup_brackets",
+        "get_h2h_comparison",
+        "get_season_predictions_and_accuracy"
+      ],
+      "representativeQueries": [
+        "Show the current Ruiru Titans league standings and points table",
+        "List upcoming Ruiru Titans matchday fixtures and recent results",
+        "Who are the top goal scorers and weekly MVP in Ruiru Titans?",
+        "Compare head-to-head records and squad rosters between two Ruiru Titans teams"
+      ]
+    },
+    {
+      "identifier": "urn:air:ruirutitans.com:club-assistant:agent",
+      "displayName": "Ruiru Titans Matchday AI Assistant",
+      "description": "Official Ruiru Titans FC conversational AI assistant grounded on deterministic MCP database tools for standings, fixtures, youth academy schedules, and tournament projections.",
+      "type": "application/agent-card+json",
+      "version": "1.0.0",
+      "url": "https://ruirutitans.com/api/ai/",
+      "capabilities": [
+        "standings_analysis",
+        "fixture_lookup",
+        "player_statistics",
+        "head_to_head_projections"
+      ],
+      "representativeQueries": [
+        "Ask the Ruiru Titans AI assistant who leads the championship table",
+        "When is the next Ruiru Titans friendly or league match at Thoome Primary?",
+        "Summarize recent Ruiru Titans transfer window movements and squad updates"
+      ]
+    }
+  ]
+}

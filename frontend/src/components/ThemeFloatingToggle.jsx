@@ -36,7 +36,7 @@ export default function ThemeFloatingToggle({ theme = 'dark', onToggle }) {
           boxShadow: isDark
             ? '0 8px 32px rgba(0, 0, 0, 0.45), 0 2px 6px rgba(0, 0, 0, 0.25)'
             : '0 8px 32px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06)',
-          transition: 'all 0.25s cubic-bezier(0.16, 1, 0.3, 1)',
+          transition: 'transform 0.25s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease',
           gap: '3px',
         }}
       >
@@ -60,12 +60,12 @@ export default function ThemeFloatingToggle({ theme = 'dark', onToggle }) {
             outline: 'none',
             cursor: isDark ? 'default' : 'pointer',
             background: isDark ? 'rgba(255, 149, 0, 0.22)' : 'transparent',
-            color: isDark ? '#FF9F0A' : '#6C6C70',
-            fontWeight: isDark ? 800 : 600,
+            color: isDark ? '#FFB340' : '#4B5563',
+            fontWeight: isDark ? 800 : 700,
             fontSize: '12.5px',
             letterSpacing: '0.2px',
             minHeight: '40px',
-            transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+            transition: 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease',
             boxShadow: isDark ? 'inset 0 0 0 1px #FF9500' : 'none',
           }}
         >
@@ -93,12 +93,12 @@ export default function ThemeFloatingToggle({ theme = 'dark', onToggle }) {
             outline: 'none',
             cursor: !isDark ? 'default' : 'pointer',
             background: !isDark ? '#FF9500' : 'transparent',
-            color: !isDark ? '#16201B' : '#8E8E93',
-            fontWeight: !isDark ? 800 : 600,
+            color: !isDark ? '#16201B' : '#D1D5DB',
+            fontWeight: !isDark ? 800 : 700,
             fontSize: '12.5px',
             letterSpacing: '0.2px',
             minHeight: '40px',
-            transition: 'all 0.2s cubic-bezier(0.16, 1, 0.3, 1)',
+            transition: 'transform 0.2s cubic-bezier(0.16, 1, 0.3, 1), opacity 0.2s ease',
             boxShadow: !isDark ? '0 2px 10px rgba(255, 149, 0, 0.35)' : 'none',
           }}
         >
