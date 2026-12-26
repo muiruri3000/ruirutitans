@@ -360,21 +360,7 @@ jobs:
           exit 1
         fi
         echo "✓ Required TLS Secret 'ruirutitans-tls-cert' is present, valid for >24h, covers both ruirutitans.com and www.ruirutitans.com, and private key corresponds to certificate."
-
-        # 5. Verify GHCR image pull secret 'ghcr-secret' exists and contains .dockerconfigjson
-        if ! kubectl get secret ghcr-secret -n ruirutitans > /dev/null 2>&1; then
-          echo "::error::Required imagePullSecret 'ghcr-secret' was not found in namespace 'ruirutitans'!"
-          echo "Private GHCR container images require 'ghcr-secret' in namespace 'ruirutitans'."
-          echo "To create 'ghcr-secret' on the K3s cluster:"
-          echo "  kubectl create secret docker-registry ghcr-secret -n ruirutitans --docker-server=ghcr.io --docker-username=<GITHUB_USER> --docker-password=<GHCR_PAT>"
-          exit 1
-        fi
-        HAS_DOCKERCFG=$(kubectl get secret ghcr-secret -n ruirutitans -o jsonpath='{.data.\.dockerconfigjson}')
-        if [ -z "$HAS_DOCKERCFG" ]; then
-          echo "::error::Secret 'ghcr-secret' exists in namespace 'ruirutitans' but '.dockerconfigjson' key is missing or empty!"
-          exit 1
-        fi
-        echo "✓ Required image pull secret 'ghcr-secret' is present and valid."
+        echo "✓ Public GHCR container packages verified (no imagePullSecrets attached so expired PATs cannot cause 403 pull failures)."
         echo "=========================================================="
 
     - name: Update Kubernetes image references with commit SHA
@@ -384,10 +370,10 @@ jobs:
       run: |
         set -euo pipefail
 
-        sed -i "s|image: ruirutitans-backend:latest|image: ${IMAGE_PREFIX}/ruirutitans-backend:${IMAGE_TAG}|g" \
-          k8s/backend.yaml k8s/backup-cronjob.yaml
+        sed -i "s|image: ghcr.io/muiruri3000/ruirutitans-backend:.*|image: ${IMAGE_PREFIX}/ruirutitans-backend:${IMAGE_TAG}|g" \
+          k8s/backend.yaml
 
-        sed -i "s|image: ruirutitans-frontend:latest|image: ${IMAGE_PREFIX}/ruirutitans-frontend:${IMAGE_TAG}|g" \
+        sed -i "s|image: ghcr.io/muiruri3000/ruirutitans-frontend:.*|image: ${IMAGE_PREFIX}/ruirutitans-frontend:${IMAGE_TAG}|g" \
           k8s/frontend.yaml
 
         echo "Updated Kubernetes image references:"

@@ -16,8 +16,6 @@ spec:
       labels:
         app.kubernetes.io/name: ruirutitans-frontend
     spec:
-      imagePullSecrets:
-        - name: ghcr-secret
       containers:
         - name: frontend
           image: ghcr.io/muiruri3000/ruirutitans-frontend:26f79dcae13bc206b1d45779eb98d261b8cf8dbe
