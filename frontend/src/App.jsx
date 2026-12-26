@@ -3406,7 +3406,14 @@ export default function App() {
     return (
       <div style={{ minHeight: '100vh', background: '#000000', display: 'flex', alignItems: 'center', justifyContent: 'center' }}>
         <div style={{ textAlign: 'center', color: '#8E8E93' }}>
-          <img src={(typeof window !== 'undefined' && window.CLUB_LOGO_URL) || '/club-logo.jpg'} alt="Ruiru Titans" style={{ width: '64px', height: '64px', marginBottom: '16px', objectFit: 'contain' }} />
+          <img
+            src={(typeof window !== 'undefined' && window.CLUB_LOGO_URL) || '/club-logo-128w.webp'}
+            alt="Ruiru Titans"
+            width="64"
+            height="64"
+            decoding="async"
+            style={{ width: '64px', height: '64px', marginBottom: '16px', objectFit: 'contain' }}
+          />
           <div style={{ color: '#FFFFFF', fontWeight: 600 }}>Loading Ruiru Titans Official Club Homepage…</div>
         </div>
       </div>
@@ -3563,8 +3570,12 @@ export default function App() {
                 }}
               >
                 <img
-                  src={(typeof window !== 'undefined' && window.CLUB_LOGO_URL) || '/club-logo.jpg'}
+                  src={(typeof window !== 'undefined' && window.CLUB_LOGO_URL) || '/club-logo-128w.webp'}
                   alt="Ruiru Titans Football Club Crest"
+                  width="64"
+                  height="64"
+                  decoding="async"
+                  fetchPriority="high"
                   style={{ width: '100%', height: '100%', objectFit: 'contain', borderRadius: '10px' }}
                 />
               </div>
@@ -5319,8 +5330,12 @@ export default function App() {
         >
           <div style={{ display: 'flex', alignItems: 'center', gap: '10px' }}>
             <img
-              src={(typeof window !== 'undefined' && window.CLUB_LOGO_URL) || '/club-logo.jpg'}
+              src={(typeof window !== 'undefined' && window.CLUB_LOGO_URL) || '/club-logo-128w.webp'}
               alt="Ruiru Titans"
+              width="28"
+              height="28"
+              loading="lazy"
+              decoding="async"
               style={{ width: '28px', height: '28px', borderRadius: '6px', objectFit: 'contain' }}
             />
             <div>

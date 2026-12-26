@@ -5,7 +5,7 @@ export default defineConfig({
   plugins: [react()],
   base: '/static/',
   build: {
-    target: 'es2020',
+    target: 'es2022',
     minify: 'esbuild',
     chunkSizeWarningLimit: 1500,
     rollupOptions: {

@@ -1144,7 +1144,7 @@ export default function UserPermissionsPanel({ cmsUser }) {
                   </label>
                   <input
                     type="email"
-                    placeholder="user@ruirutitans.com"
+                    placeholder="Enter member email address"
                     value={newEmail}
                     onChange={(e) => setNewEmail(e.target.value)}
                     style={{ width: '100%', padding: '8px 10px', borderRadius: '8px', background: '#121212', border: '1px solid rgba(255,255,255,0.14)', color: '#FFFFFF', fontSize: '12.5px', boxSizing: 'border-box' }}

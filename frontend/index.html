@@ -3,15 +3,92 @@
   <head>
     <meta charset="UTF-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1.0, viewport-fit=cover" />
-    <title>Ruiru Titans — Leagues &amp; Cups (React)</title>
-    <link rel="icon" type="image/jpeg" href="/club-logo.jpg" />
-    <link rel="preconnect" href="https://fonts.googleapis.com">
-    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
-    <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
+    <title>Ruiru Titans FC — Official Fixtures, League Standings, Cups &amp; Results</title>
+    <meta
+      name="description"
+      content="Official Ruiru Titans Football Club portal — live league standings, cup progression brackets, match fixtures, results, tactical formations, player statistics, and matchweek reports."
+    />
+    <meta name="theme-color" content="#000000" />
+    <link rel="canonical" href="https://ruirutitans.com/" />
+    <link rel="icon" type="image/webp" href="/club-logo-128w.webp" />
+    <link rel="apple-touch-icon" href="/club-logo-128w.webp" />
+
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="Ruiru Titans Football Club" />
+    <meta property="og:url" content="https://ruirutitans.com/" />
+    <meta
+      property="og:title"
+      content="Ruiru Titans FC — Official Fixtures, League Standings, Cups &amp; Results"
+    />
+    <meta
+      property="og:description"
+      content="Live league tables, cup brackets, match results, fixtures, tactical lineups, and player statistics for Ruiru Titans FC."
+    />
+    <meta property="og:image" content="https://ruirutitans.com/club-logo.jpg" />
+
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta
+      name="twitter:title"
+      content="Ruiru Titans FC — Official Fixtures, League Standings &amp; Results"
+    />
+    <meta
+      name="twitter:description"
+      content="Live league tables, cup brackets, match results, fixtures, tactical lineups, and player statistics for Ruiru Titans FC."
+    />
+    <meta name="twitter:image" content="https://ruirutitans.com/club-logo.jpg" />
+
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="preload"
+      as="style"
+      data-async-font="1"
+      href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap"
+      />
+    </noscript>
+
+    <script src="/bootstrap-init.js"></script>
+    <script type="application/ld+json">
+      {
+        "@context": "https://schema.org",
+        "@graph": [
+          {
+            "@type": "SportsTeam",
+            "@id": "https://ruirutitans.com/#team",
+            "name": "Ruiru Titans Football Club",
+            "alternateName": "Ruiru Titans FC",
+            "sport": "Soccer",
+            "url": "https://ruirutitans.com/",
+            "logo": "https://ruirutitans.com/club-logo.jpg",
+            "location": {
+              "@type": "Place",
+              "name": "Ruiru, Kiambu, Kenya",
+              "address": {
+                "@type": "PostalAddress",
+                "addressLocality": "Ruiru",
+                "addressCountry": "KE"
+              }
+            }
+          },
+          {
+            "@type": "WebSite",
+            "@id": "https://ruirutitans.com/#website",
+            "url": "https://ruirutitans.com/",
+            "name": "Ruiru Titans FC Official Portal",
+            "inLanguage": "en",
+            "publisher": { "@id": "https://ruirutitans.com/#team" }
+          }
+        ]
+      }
+    </script>
   </head>
   <body>
     <div id="root"></div>
     <script type="module" src="/src/main.jsx"></script>
   </body>
 </html>
-
