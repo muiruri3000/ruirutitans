@@ -5352,7 +5352,15 @@ export default function App() {
             <div>
               <strong style={{ color: '#FFFFFF' }}>Ruiru Titans Football Club</strong> · 2026 Season Official Portal
               <div style={{ fontSize: '11px', color: '#8E8E93' }}>
-                League Standings · Match Results &amp; Fixtures · Cup Progression · Public TOTW &amp; TOTT
+                League Standings · Match Results &amp; Fixtures · Cup Progression · Public TOTW &amp; TOTT ·{' '}
+                <a
+                  href="https://muiruri.top/"
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  style={{ color: '#D4D4D8', textDecoration: 'underline' }}
+                >
+                  Engineered by Joseph Muiruri
+                </a>
               </div>
             </div>
           </div>
