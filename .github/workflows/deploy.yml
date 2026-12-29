@@ -437,9 +437,9 @@ jobs:
 
           echo "Probing $url (expecting HTTP $expected_code)..."
           while [ "$attempt" -le "$MAX_ATTEMPTS" ]; do
-            # Bounded probe with separated timeout and status writeout parameters
+            # Bounded probe following canonical redirects (-L) with separated timeout and status writeout
             rm -f /tmp/smoke_response.txt
-            status_code=$(curl -sS -o /tmp/smoke_response.txt --max-time 10 -w "%{http_code}" "$url" 2>/dev/null || true)
+            status_code=$(curl -sSL -o /tmp/smoke_response.txt --max-time 10 -w "%{http_code}" "$url" 2>/dev/null || true)
             if [ -z "$status_code" ] || [ "$status_code" = "000" ]; then
               status_code="000"
             fi
@@ -470,9 +470,11 @@ jobs:
           return 1
         }
 
-        # Bounded smoke tests for root and health on apex and www domains
+        # Bounded smoke tests for root, health, and key SEO endpoints on apex and www domains
         check_endpoint "https://ruirutitans.com/api/health/?check=live" "200" "ok"
         check_endpoint "https://ruirutitans.com/" "200"
+        check_endpoint "https://ruirutitans.com/about/" "200"
+        check_endpoint "https://ruirutitans.com/sitemap.xml" "200" "https://ruirutitans.com/about/"
         check_endpoint "https://www.ruirutitans.com/api/health/?check=live" "200" "ok"
         check_endpoint "https://www.ruirutitans.com/" "200"
 
