@@ -7,6 +7,12 @@ import {
   compareFixturesByDate,
   getFixtureDateSortValue,
 } from './utils/friendlyDate';
+import {
+  resolveViewFromLocation,
+  getPathForView,
+  applyPageSeo,
+  VIEW_TO_PATH,
+} from './utils/routes';
 import { api, sanitizeExMilitaryFixtures } from './api/client';
 import { INITIAL_SHELL_STATE, CORE_FIVE_TEAMS } from './data/coreState';
 
@@ -18,6 +24,7 @@ const StatsView = lazy(() => import('./components/StatsView'));
 const PredictionsView = lazy(() => import('./components/PredictionsView'));
 const PracticesView = lazy(() => import('./components/PracticesView'));
 const FriendliesView = lazy(() => import('./components/FriendliesView'));
+const AboutView = lazy(() => import('./components/AboutView'));
 const UltimateTeamView = lazy(() => import('./components/UltimateTeamView'));
 const ManageView = lazy(() => import('./components/ManageView'));
 const TeamBalancerView = lazy(() => import('./components/TeamBalancerView'));
@@ -428,21 +435,7 @@ export default function App() {
     return false;
   });
 
-  const [currentView, setCurrentView] = useState(() => {
-    if (typeof window !== 'undefined') {
-      const params = new URLSearchParams(window.location.search);
-      if (params.get('tactics_standalone') === 'true' || window.location.hash === '#tactics-standalone' || window.location.hash === '#tactics') {
-        return 'tactics';
-      }
-      if (window.location.hash === '#duty' || window.location.hash === '#duty-roster' || window.location.pathname.includes('/duty-roster')) {
-        return 'duty';
-      }
-      if (window.location.hash === '#transfers' || window.location.pathname.includes('/transfers')) {
-        return 'transfers';
-      }
-    }
-    return 'home';
-  });
+  const [currentView, setCurrentView] = useState(() => resolveViewFromLocation());
 
   const handleToggleStandaloneTactics = (val) => {
     const next = typeof val === 'boolean' ? val : !isStandaloneTactics;
@@ -456,8 +449,45 @@ export default function App() {
       }
     }
   };
-  const [fixturesInitialFilter, setFixturesInitialFilter] = useState('all');
+  const [fixturesInitialFilter, setFixturesInitialFilter] = useState(() => {
+    const v = resolveViewFromLocation();
+    if (v === 'results') return 'results';
+    if (v === 'fixtures') return 'upcoming';
+    return 'all';
+  });
   const [fixturesInitialOpenId, setFixturesInitialOpenId] = useState(null);
+
+  // Sync URL pathname & per-route SEO tags whenever currentView changes
+  useEffect(() => {
+    applyPageSeo(currentView);
+    if (typeof window === 'undefined') return;
+    if (VIEW_TO_PATH[currentView]) {
+      const targetPath = getPathForView(currentView);
+      const currentPath = window.location.pathname.endsWith('/') || window.location.pathname === '/'
+        ? window.location.pathname
+        : `${window.location.pathname}/`;
+      if (currentPath !== targetPath && !isStandaloneTactics) {
+        window.history.pushState({ view: currentView }, '', targetPath);
+      }
+    }
+    if (currentView === 'results') {
+      setFixturesInitialFilter('results');
+    } else if (currentView === 'fixtures' && fixturesInitialFilter === 'results') {
+      setFixturesInitialFilter('upcoming');
+    }
+  }, [currentView, isStandaloneTactics]);
+
+  // Handle browser Back/Forward navigation
+  useEffect(() => {
+    if (typeof window === 'undefined') return;
+    const onPopState = () => {
+      const nextView = resolveViewFromLocation();
+      setCurrentView(nextView);
+      applyPageSeo(nextView);
+    };
+    window.addEventListener('popstate', onPopState);
+    return () => window.removeEventListener('popstate', onPopState);
+  }, []);
 
   const handleOpenFixtureInView = (fixtureId, filter = 'all') => {
     setFixturesInitialFilter(filter);
@@ -3430,9 +3460,11 @@ export default function App() {
 
   const navTabs = [
     { key: 'home', label: '🏠 Home' },
+    { key: 'about', label: 'ℹ️ About' },
     { key: 'championship', label: '🏆 Championship' },
-    { key: 'table', label: '📊 League Table' },
-    { key: 'fixtures', label: '⚽ Results & Fixtures' },
+    { key: 'table', label: '📊 Standings' },
+    { key: 'fixtures', label: '⚽ Fixtures' },
+    { key: 'results', label: '✅ Results' },
     { key: 'friendlies', label: '🤝 Friendlies' },
     { key: 'cup', label: '🏆 Cup Progression' },
     { key: 'highlights', label: '🎥 Highlights' },
@@ -4711,7 +4743,7 @@ export default function App() {
         {/* =========================================================
             3. DEDICATED MATCH RESULTS & FIXTURES VIEW
            ========================================================= */}
-        {currentView === 'fixtures' && (
+        {(currentView === 'fixtures' || currentView === 'results') && (
           <FixturesView
             fixtures={cat.fixtures}
             teamsById={teamsById}
@@ -4723,7 +4755,7 @@ export default function App() {
             isCmsMode={canManageFixtures}
             cmsUser={cmsUser}
             playerUser={playerUser}
-            initialFilter={fixturesInitialFilter}
+            initialFilter={currentView === 'results' ? 'results' : fixturesInitialFilter}
             initialOpenFixtureId={fixturesInitialOpenId}
             onRequestCmsLogin={() => setAuthModal({ open: true, tab: 'cms' })}
             onTogglePlayed={(fId) => handleTogglePlayed(fId, effectiveCategoryKey)}
@@ -4934,6 +4966,16 @@ export default function App() {
             categories={data.categories}
             cmsUser={cmsUser}
             canManageFixtures={canManageFixtures}
+          />
+        )}
+
+        {/* =========================================================
+            6A-1F. ABOUT RUIRU TITANS FC PAGE (/about/)
+           ========================================================= */}
+        {currentView === 'about' && (
+          <AboutView
+            categories={data.categories}
+            onNavigate={(viewKey) => setCurrentView(viewKey)}
           />
         )}
 

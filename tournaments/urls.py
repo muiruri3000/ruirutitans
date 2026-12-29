@@ -1,6 +1,8 @@
 from django.urls import path
 from .views import (
     home_view,
+    sitemap_xml_view,
+    robots_txt_view,
     HealthCheckAPIView,
     StateAPIView,
     HomepageAPIView,
@@ -74,9 +76,22 @@ app_name = "tournaments"
 
 urlpatterns = [
     path("", home_view, name="home"),
+    path("about/", home_view, name="about_home"),
     path("fixtures/", home_view, name="fixtures_home"),
+    path("results/", home_view, name="results_home"),
+    path("standings/", home_view, name="standings_home"),
+    path("table/", home_view, name="table_home"),
+    path("friendlies/", home_view, name="friendlies_home"),
+    path("championship/", home_view, name="championship_home"),
+    path("cup/", home_view, name="cup_home"),
+    path("stats/", home_view, name="stats_home"),
+    path("predictions/", home_view, name="predictions_home"),
+    path("highlights/", home_view, name="highlights_home"),
+    path("archives/", home_view, name="archives_home"),
     path("duty-roster/", home_view, name="duty_roster_home"),
     path("categories/", home_view, name="categories_home"),
+    path("sitemap.xml", sitemap_xml_view, name="sitemap_xml"),
+    path("robots.txt", robots_txt_view, name="robots_txt"),
     path("fixtures/<str:fixture_id>/sheet/", match_sheet_view, name="fixture_match_sheet"),
     path("categories/<str:key>/fixtures-results/pdf/", category_fixtures_results_pdf_view, name="category_fixtures_results_pdf"),
     path("api/categories/<str:key>/export/fixtures-results-pdf/", category_fixtures_results_pdf_view, name="api_category_fixtures_results_pdf"),

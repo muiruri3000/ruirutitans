@@ -1,4 +1,5 @@
 import React, { useState, useRef, useEffect } from 'react';
+import { getPathForView } from '../utils/routes';
 
 export default function TopNav({
   syncStatus,
@@ -47,9 +48,11 @@ export default function TopNav({
 
   const navItems = [
     { key: 'home', label: '🏠 Home' },
+    { key: 'about', label: 'ℹ️ About' },
     { key: 'championship', label: '🏆 Championship' },
-    { key: 'table', label: '📊 Table' },
-    { key: 'fixtures', label: '⚽ Fixtures & Results' },
+    { key: 'table', label: '📊 Standings' },
+    { key: 'fixtures', label: '⚽ Fixtures' },
+    { key: 'results', label: '✅ Results' },
     { key: 'friendlies', label: '🤝 Friendlies' },
     { key: 'duty', label: '🧹 Duty Roster' },
     { key: 'cup', label: '🏆 Cup' },
@@ -66,17 +69,20 @@ export default function TopNav({
     ...(isAdmin ? [{ key: 'ultimate_team', label: '⚡ Ultimate Team' }] : []),
   ];
 
+  const handleNavLinkClick = (e, viewKey) => {
+    if (e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0) return;
+    e.preventDefault();
+    setIsMenuOpen(false);
+    if (onNavigate) onNavigate(viewKey);
+  };
+
   return (
     <header className="top-nav-bar" aria-label="Club Portal Header">
       {/* Top Header Row */}
       <div className="top-nav-row-main">
         <a
-          href="#home"
-          onClick={(e) => {
-            e.preventDefault();
-            setIsMenuOpen(false);
-            if (onNavigate) onNavigate('home');
-          }}
+          href="/"
+          onClick={(e) => handleNavLinkClick(e, 'home')}
           className="top-nav-brand"
         >
           <img
@@ -424,11 +430,8 @@ export default function TopNav({
           return (
             <a
               key={item.key}
-              href={`#${item.key}`}
-              onClick={(e) => {
-                e.preventDefault();
-                if (onNavigate) onNavigate(item.key);
-              }}
+              href={getPathForView(item.key)}
+              onClick={(e) => handleNavLinkClick(e, item.key)}
               className={`top-nav-pill ${isActive ? 'active' : ''}`}
             >
               {item.label}
@@ -471,18 +474,16 @@ export default function TopNav({
               {navItems.map((item) => {
                 const isActive = currentView === item.key;
                 return (
-                  <button
+                  <a
                     key={item.key}
-                    type="button"
-                    onClick={() => {
-                      setIsMenuOpen(false);
-                      if (onNavigate) onNavigate(item.key);
-                    }}
+                    href={getPathForView(item.key)}
+                    onClick={(e) => handleNavLinkClick(e, item.key)}
                     className={`hamburger-menu-item ${isActive ? 'active' : ''}`}
+                    style={{ textDecoration: 'none' }}
                   >
                     <span>{item.label}</span>
                     {isActive && <span style={{ color: '#000000', fontWeight: 900 }}>✓</span>}
-                  </button>
+                  </a>
                 );
               })}
             </div>

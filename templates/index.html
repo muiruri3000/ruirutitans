@@ -8,32 +8,56 @@
   <meta name="apple-mobile-web-app-capable" content="yes" />
   <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent" />
   <meta name="csrf-token" content="{{ csrf_token }}" />
-  <title>Ruiru Titans — Football Leagues &amp; Cups</title>
+  <title>{{ seo.title|default:"Ruiru Titans FC — Official Club Portal, Fixtures, Results & Standings" }}</title>
+  <meta name="description" content="{{ seo.description|default:'Official portal of Ruiru Titans FC in Ruiru, Kiambu County, Kenya. Live league standings, upcoming fixtures, match results, and player stats.' }}" />
+  <link rel="canonical" href="{{ seo.canonical_url|default:'https://ruirutitans.com/' }}" />
+  <meta property="og:type" content="website" />
+  <meta property="og:site_name" content="{{ seo.site_name|default:'Ruiru Titans FC' }}" />
+  <meta property="og:title" content="{{ seo.title|default:'Ruiru Titans FC — Official Club Portal' }}" />
+  <meta property="og:description" content="{{ seo.description|default:'Official portal of Ruiru Titans FC in Ruiru, Kiambu County, Kenya.' }}" />
+  <meta property="og:url" content="{{ seo.canonical_url|default:'https://ruirutitans.com/' }}" />
+  <meta property="og:image" content="{{ seo.og_image|default:'https://ruirutitans.com/static/images/club-logo.jpg' }}" />
+  <meta name="twitter:card" content="summary_large_image" />
+  <meta name="twitter:title" content="{{ seo.title|default:'Ruiru Titans FC — Official Club Portal' }}" />
+  <meta name="twitter:description" content="{{ seo.description|default:'Official portal of Ruiru Titans FC in Ruiru, Kiambu County, Kenya.' }}" />
+  <meta name="twitter:image" content="{{ seo.og_image|default:'https://ruirutitans.com/static/images/club-logo.jpg' }}" />
+  {% if seo.json_ld %}
+  <script type="application/ld+json">{{ seo.json_ld|safe }}</script>
+  {% endif %}
   <link rel="icon" type="image/webp" href="{% static 'images/club-logo-128w.webp' %}" />
   <link rel="preconnect" href="https://fonts.googleapis.com">
   <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin>
   <link href="https://fonts.googleapis.com/css2?family=Bebas+Neue&family=Inter:wght@400;500;600;700;800&display=swap" rel="stylesheet">
-  <link rel="stylesheet" href="{% static 'css/titans.css' %}?v=20261115-tactics-boxes-v2" />
+  <link rel="stylesheet" href="{% static 'css/titans.css' %}?v=20261229-seo-v1" />
 </head>
 <body style="background: #000000; color: #FFFFFF; margin: 0; padding: 0;">
   <div id="root">
     <div style="font-family: -apple-system, BlinkMacSystemFont, 'SF Pro Display', sans-serif; padding: 60px 20px; color: #8E8E93; text-align: center; min-height: 100vh; background: #000000; display: flex; flex-direction: column; align-items: center; justify-content: center;">
       <img src="{% static 'images/club-logo-128w.webp' %}" alt="" aria-hidden="true" width="72" height="72" style="width: 72px; height: 72px; margin-bottom: 20px; object-fit: contain; border-radius: 16px; border: 2px solid #FF9500; box-shadow: 0 8px 24px rgba(255, 149, 0, 0.3);" />
-      <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; letter-spacing: -0.01em;">Loading Ruiru Titans Official Portal…</div>
-      <div style="color: #8E8E93; font-size: 13px; margin-top: 6px;">Apple HIG Mobile First · 2026 Season</div>
+      <div style="color: #FFFFFF; font-weight: 700; font-size: 17px; letter-spacing: -0.01em;">Loading Ruiru Titans FC Official Portal…</div>
+      <div style="color: #8E8E93; font-size: 13px; margin-top: 6px;">Ruiru, Kiambu County · Thoome Primary Ground</div>
     </div>
   </div>
 
   <noscript>
-    <div style="padding: 20px; color: #FF453A; text-align: center; background: #121212;">
-      JavaScript is required to run the Ruiru Titans tournament platform.
-    </div>
+    <main style="max-width: 780px; margin: 0 auto; padding: 24px; color: #E5E5EA; background: #121212; font-family: sans-serif;">
+      <h1>{{ seo.title|default:"Ruiru Titans FC" }}</h1>
+      <p>{{ seo.description|default:"Official football club portal of Ruiru Titans FC in Ruiru, Kiambu County, Kenya." }}</p>
+      <nav aria-label="Ruiru Titans Navigation">
+        <a href="/" style="color: #FF9500; margin-right: 12px;">Home</a>
+        <a href="/about/" style="color: #FF9500; margin-right: 12px;">About</a>
+        <a href="/fixtures/" style="color: #FF9500; margin-right: 12px;">Fixtures</a>
+        <a href="/results/" style="color: #FF9500; margin-right: 12px;">Results</a>
+        <a href="/standings/" style="color: #FF9500; margin-right: 12px;">Standings</a>
+        <a href="/friendlies/" style="color: #FF9500; margin-right: 12px;">Friendlies</a>
+      </nav>
+    </main>
   </noscript>
 
   <script>
     window.CLUB_LOGO_URL = "{% static 'images/club-logo-128w.webp' %}";
+    window.INITIAL_VIEW_KEY = "{{ seo.view_key|default:'home' }}";
   </script>
-  <script type="module" src="{% static 'js/titans.js' %}?v=20261115-tactics-boxes-v2"></script>
+  <script type="module" src="{% static 'js/titans.js' %}?v=20261229-seo-v1"></script>
 </body>
 </html>
-

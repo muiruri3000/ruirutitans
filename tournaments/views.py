@@ -50,9 +50,34 @@ from .services import (
 
 def home_view(request):
     """
-    Renders the main Ruiru Titans single-page application.
+    Renders the main Ruiru Titans portal with server-rendered per-route SEO tags,
+    canonical URL, OpenGraph/Twitter cards, and Schema.org SportsTeam JSON-LD.
     """
-    return render(request, "index.html")
+    from .seo import build_seo_context
+
+    seo = build_seo_context(request.path)
+    return render(request, "index.html", {"seo": seo})
+
+
+def sitemap_xml_view(request):
+    """Serve dynamic XML sitemap listing all key public pages."""
+    from .seo import render_sitemap_xml
+
+    return HttpResponse(render_sitemap_xml(), content_type="application/xml; charset=utf-8")
+
+
+def robots_txt_view(request):
+    """Serve robots.txt pointing search engines to sitemap.xml."""
+    from .seo import SITE_ORIGIN
+
+    body = (
+        "User-agent: *\n"
+        "Allow: /\n"
+        "Disallow: /admin/\n"
+        "Disallow: /api/admin/\n"
+        f"\nSitemap: {SITE_ORIGIN}/sitemap.xml\n"
+    )
+    return HttpResponse(body, content_type="text/plain; charset=utf-8")
 
 
 class HealthCheckAPIView(views.APIView):
