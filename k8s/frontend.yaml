@@ -18,7 +18,7 @@ spec:
     spec:
       containers:
         - name: frontend
-          image: ghcr.io/muiruri3000/ruirutitans-frontend:7392053fa8d22a5e3cefc9992d4e1d8c352b3288
+          image: ghcr.io/muiruri3000/ruirutitans-frontend:c1e92dd9c9805597e4648684ec88e4ccd421ed82
           imagePullPolicy: IfNotPresent
           securityContext:
             allowPrivilegeEscalation: false
