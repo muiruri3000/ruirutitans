@@ -474,7 +474,7 @@ jobs:
         check_endpoint "https://ruirutitans.com/api/health/?check=live" "200" "ok"
         check_endpoint "https://ruirutitans.com/" "200"
         check_endpoint "https://ruirutitans.com/about/" "200"
-        check_endpoint "https://ruirutitans.com/sitemap.xml" "200" "https://ruirutitans.com/about/"
+        check_endpoint "https://ruirutitans.com/sitemap.xml?v=${GITHUB_SHA}" "200" "https://ruirutitans.com/about/"
         check_endpoint "https://www.ruirutitans.com/api/health/?check=live" "200" "ok"
         check_endpoint "https://www.ruirutitans.com/" "200"
 
